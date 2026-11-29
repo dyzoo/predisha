@@ -14,8 +14,31 @@ describe('buildCashoutQuote', () => {
       now: 1_700_000_000_000,
     })
     expect(quote.blocked).toBe(false)
-    expect(quote.offer).toBeGreaterThan(3000)
-    expect(quote.offer).toBeLessThanOrEqual(4000)
+    expect(quote.offer).toBe(2000)
+  })
+
+  it('caps a live cash-out offer at twice the stake', () => {
+    const quote = buildCashoutQuote({
+      stakeMinor: 1000,
+      potentialReturnMinor: 10_000,
+      outcome: 'WIN',
+      progress: 1,
+      seed: 'TEST',
+      now: 1_700_000_000_000,
+    })
+    expect(quote.offer).toBe(2000)
+  })
+
+  it('keeps the potential return as the ceiling below twice the stake', () => {
+    const quote = buildCashoutQuote({
+      stakeMinor: 1000,
+      potentialReturnMinor: 1500,
+      outcome: 'WIN',
+      progress: 0.1,
+      seed: 'TEST',
+      now: 1_700_000_000_000,
+    })
+    expect(quote.offer).toBeLessThanOrEqual(1500)
   })
 
   it('returns a stake-backed offer when a selection is losing', () => {
@@ -77,5 +100,6 @@ describe('cashoutOffer', () => {
 
     expect(quote.blocked).toBe(false)
     expect(quote.offer).toBeGreaterThan(0)
+    expect(quote.offer).toBeLessThanOrEqual(2000)
   })
 })

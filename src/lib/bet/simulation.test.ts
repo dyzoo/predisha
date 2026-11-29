@@ -183,6 +183,7 @@ describe('simulated cashout', () => {
     expect(quote.blocked).toBe(false)
     expect(quote.offer).toBeGreaterThan(0)
     expect(quote.offer).toBeLessThanOrEqual(2200)
+    expect(quote.offer).toBeLessThanOrEqual(2000)
     const expectedMinimum = outcome === false ? Math.floor(1000 * 0.4) : 1000
     expect(quote.offer).toBeGreaterThanOrEqual(expectedMinimum)
   })

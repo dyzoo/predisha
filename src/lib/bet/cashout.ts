@@ -1,5 +1,7 @@
 import { hashString } from './random-pure'
 
+export const LIVE_CASHOUT_MAX_MULTIPLIER = 2
+
 export type CashoutOutcome = 'WIN' | 'LOSE' | 'MIXED' | 'UNKNOWN'
 
 export interface CashoutQuoteInput {
@@ -40,8 +42,9 @@ export function buildCashoutQuote(input: CashoutQuoteInput): CashoutQuote {
   const bucket = Math.floor((input.now ?? Date.now()) / 30_000)
   const bonus = input.seed ? ((hashString(`${input.seed}:cashout:${bucket}`) % 12) / 1000) : 0
   const offer = Math.floor(raw * (1 + bonus))
+  const maxOffer = Math.min(potential, Math.floor(stake * LIVE_CASHOUT_MAX_MULTIPLIER))
   return {
-    offer: Math.floor(clamp(offer, stake * 0.4, potential)),
+    offer: Math.floor(clamp(offer, stake * 0.4, maxOffer)),
     blocked: false,
   }
 }
