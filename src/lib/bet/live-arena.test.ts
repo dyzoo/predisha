@@ -126,6 +126,7 @@ describe('live arena server state', () => {
     expect(state.startSim).toHaveBeenCalledTimes(3)
     expect(session.active).toBe(true)
     expect(session.codes).toHaveLength(3)
+    expect(session.endsAt).toBe(new Date(now.getTime() + 33 * 60_000).toISOString())
     expect(state.upsert).toHaveBeenCalledTimes(1)
     expect(state.audit).toHaveBeenCalledTimes(1)
   })
@@ -153,6 +154,17 @@ describe('live arena server state', () => {
 
   it('rejects bets for inactive sessions', async () => {
     await expect(assertLiveArenaBetCode('SLI001', now)).rejects.toMatchObject({
+      code: 'LIVE_ARENA_CLOSED',
+    } satisfies Partial<BetError>)
+  })
+
+  it('stops serving games and betting once the session ends', async () => {
+    state.value = storedSession()
+    const after = new Date(now.getTime() + 40 * 60_000)
+    const arena = await getLiveArenaGames(after)
+
+    expect(arena.games).toEqual([])
+    await expect(assertLiveArenaBetCode('SLI001', after)).rejects.toMatchObject({
       code: 'LIVE_ARENA_CLOSED',
     } satisfies Partial<BetError>)
   })

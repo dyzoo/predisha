@@ -7,14 +7,7 @@ export async function GET() {
     const arena = await getLiveArenaGames()
     return json({
       active: arena.session.active,
-      session: {
-        sessionCode: arena.session.sessionCode,
-        title: arena.session.title,
-        startedAt: arena.session.startedAt,
-        endsAt: arena.session.endsAt,
-        gamesCount: arena.session.gamesCount,
-        leagueName: arena.session.leagueName,
-      },
+      session: arena.session,
       games: arena.games,
       generatedAt: new Date().toISOString(),
     })

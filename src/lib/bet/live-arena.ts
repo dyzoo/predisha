@@ -4,12 +4,13 @@ import { applyInPlayOdds } from './in-play'
 import {
   buildHighOddsPicks,
   INACTIVE_LIVE_ARENA,
+  isLiveArenaSessionOpen,
   LIVE_ARENA_SETTING_KEY,
   parseLiveArenaSession,
   type LiveArenaGame,
   type LiveArenaSession,
 } from './live-arena-pure'
-import { matchClock } from './match-clock'
+import { matchClock, matchSegments } from './match-clock'
 import { randomCode } from './random'
 import {
   closeAdminBetSlip,
@@ -166,7 +167,9 @@ export async function startLiveArenaSession(
     durationMinutes: input.durationMinutes,
     stakeMinor: input.stakeMinor,
     startedAt: now.toISOString(),
-    endsAt: new Date(now.getTime() + input.durationMinutes * 60_000).toISOString(),
+    endsAt: new Date(
+      now.getTime() + matchSegments({ durationMinutes: input.durationMinutes }).fullTime * 60_000,
+    ).toISOString(),
     stoppedAt: null,
   }
   return persistSession({
@@ -236,7 +239,9 @@ export async function getLiveArenaGames(now: Date = new Date()): Promise<{
   games: LiveArenaGame[]
 }> {
   const session = await getLiveArenaSession()
-  if (!session.active || session.codes.length === 0) return { session, games: [] }
+  if (!isLiveArenaSessionOpen(session, now.getTime()) || session.codes.length === 0) {
+    return { session, games: [] }
+  }
   const slips = await Promise.all(
     session.codes.map(code => getAdminBetSlipByCode(code, now).catch(() => null)),
   )
@@ -250,7 +255,10 @@ export async function getLiveArenaGames(now: Date = new Date()): Promise<{
 
 export async function assertLiveArenaBetCode(code: string, now = new Date()): Promise<void> {
   const session = await getLiveArenaSession()
-  if (!session.active || !session.codes.includes(code)) {
+  if (
+    !isLiveArenaSessionOpen(session, now.getTime()) ||
+    !session.codes.includes(code)
+  ) {
     throw new BetError('This live game is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
   }
   await getAdminBetSlipByCode(code, now)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   INACTIVE_LIVE_ARENA,
   buildHighOddsPicks,
+  isLiveArenaSessionOpen,
   parseLiveArenaSession,
   shuffleLiveGames,
 } from './live-arena-pure'
@@ -46,6 +47,19 @@ describe('live arena helpers', () => {
     expect(shuffleLiveGames(games, 'LA-ABC12', 1)).toEqual(first)
     expect([...first].sort()).toEqual(games)
     expect(games).toEqual(['A', 'B', 'C', 'D', 'E', 'F'])
+  })
+
+  it('reports openness from the active flag and endsAt', () => {
+    const session = parseLiveArenaSession(
+      sessionJson({ endsAt: '2026-01-01T12:30:00.000Z' }),
+    )
+    const during = Date.parse('2026-01-01T12:10:00.000Z')
+    const after = Date.parse('2026-01-01T12:30:00.000Z')
+
+    expect(isLiveArenaSessionOpen(session, during)).toBe(true)
+    expect(isLiveArenaSessionOpen(session, after)).toBe(false)
+    expect(isLiveArenaSessionOpen({ ...session, active: false }, during)).toBe(false)
+    expect(isLiveArenaSessionOpen({ ...session, endsAt: null }, during)).toBe(true)
   })
 
   it('validates admin and bet inputs', () => {

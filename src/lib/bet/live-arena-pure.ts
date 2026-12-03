@@ -66,6 +66,16 @@ export function parseLiveArenaSession(value: string | null | undefined): LiveAre
   }
 }
 
+export function isLiveArenaSessionOpen(
+  session: LiveArenaSession,
+  now: number = Date.now(),
+): boolean {
+  if (!session.active) return false
+  if (!session.endsAt) return true
+  const endsAt = new Date(session.endsAt).getTime()
+  return Number.isNaN(endsAt) ? true : endsAt > now
+}
+
 export function buildHighOddsPicks({
   count,
   kickoffIso,
