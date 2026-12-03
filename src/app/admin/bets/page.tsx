@@ -6,6 +6,7 @@ import { AdminShell } from '@/components/admin/admin-shell'
 import { AdminAccessState } from '@/components/admin/admin-access-state'
 import { AdminBetModeToggle } from '@/components/admin/admin-bet-mode-toggle'
 import { AdminDepositMinimum } from '@/components/admin/admin-deposit-minimum'
+import { AdminLiveArena } from '@/components/admin/admin-live-arena'
 import { AdminSlipGenerator } from '@/components/admin/admin-slip-generator'
 import { AdminSlipList, type AdminSlipListItemView } from '@/components/admin/admin-slip-list'
 import { AdminNav } from '@/components/admin/admin-nav'
@@ -13,6 +14,7 @@ import { canViewAdmin } from '@/lib/auth/entitlements'
 import { getViewer, isAuthConfigured } from '@/lib/auth/session'
 import { settloApiKeyConfigured } from '@/lib/billing/settlopay'
 import { getDepositMinMinor } from '@/lib/bet/deposit-settings'
+import { getLiveArenaSession } from '@/lib/bet/live-arena'
 import { getBetMode } from '@/lib/bet/mode'
 import { buildAdminSlipRecommendation } from '@/lib/bet/recommendation'
 import { listAdminBetSlips } from '@/lib/bet/slips'
@@ -42,11 +44,12 @@ export default async function AdminBetsPage() {
     )
   }
 
-  const [mode, minDepositMinor, recommendation, slips] = await Promise.all([
+  const [mode, minDepositMinor, recommendation, slips, liveArena] = await Promise.all([
     getBetMode(),
     getDepositMinMinor(),
     buildAdminSlipRecommendation(),
     listAdminBetSlips(),
+    getLiveArenaSession(),
   ])
 
   const slipItems: AdminSlipListItemView[] = slips.map(slip => ({
@@ -111,6 +114,8 @@ export default async function AdminBetsPage() {
       <AdminBetModeToggle mode={mode} />
 
       <AdminDepositMinimum minDepositMinor={minDepositMinor} />
+
+      <AdminLiveArena session={liveArena} />
 
       {!settloApiKeyConfigured() ? (
         <section className="rounded-2xl border border-amber-400/25 bg-amber-400/10 p-4 text-xs leading-relaxed text-amber-200">

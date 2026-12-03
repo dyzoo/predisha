@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { EventGrid } from '@/components/bet/event-grid'
+import { LiveArena } from '@/components/bet/live-arena'
 import { LiveSlipDetails } from '@/components/bet/live-slip-details'
 import { SectionHeading } from '@/components/bet/section-heading'
 import { getBetCatalog } from '@/lib/bet/catalog'
@@ -33,6 +34,7 @@ export default async function BetLivePage({
   return (
     <div className="space-y-6">
       {slip ? <LiveSlipDetails slip={slip} /> : null}
+      <LiveArena />
       <SectionHeading
         eyebrow="In play"
         title="Live fixtures"

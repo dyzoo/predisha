@@ -1,0 +1,257 @@
+import { prisma } from '@/lib/prisma'
+import { BetError } from './errors'
+import { applyInPlayOdds } from './in-play'
+import {
+  buildHighOddsPicks,
+  INACTIVE_LIVE_ARENA,
+  LIVE_ARENA_SETTING_KEY,
+  parseLiveArenaSession,
+  type LiveArenaGame,
+  type LiveArenaSession,
+} from './live-arena-pure'
+import { matchClock } from './match-clock'
+import { randomCode } from './random'
+import {
+  closeAdminBetSlip,
+  createAdminBetSlip,
+  getAdminBetSlipByCode,
+  startAdminSlipSimulation,
+  type AdminBetSlipView,
+} from './slips'
+import { simulatedScore } from './simulation'
+
+export type { LiveArenaGame, LiveArenaSession } from './live-arena-pure'
+export { LIVE_ARENA_SETTING_KEY } from './live-arena-pure'
+
+export interface LiveArenaStartInput {
+  gamesCount: number
+  leagueName: string
+  minOdds: number
+  durationMinutes: number
+  stakeMinor: number
+  actorId: string
+  now?: Date
+}
+
+export interface LiveArenaStopInput {
+  actorId: string
+  now?: Date
+}
+
+export async function getLiveArenaSession(): Promise<LiveArenaSession> {
+  try {
+    const row = await prisma.platformSetting.findUnique({
+      where: { key: LIVE_ARENA_SETTING_KEY },
+    })
+    return parseLiveArenaSession(row?.value)
+  } catch {
+    return INACTIVE_LIVE_ARENA
+  }
+}
+
+async function persistSession(input: {
+  session: LiveArenaSession
+  actorId: string
+  action: string
+  now: Date
+  ipAddress?: string | null
+}): Promise<LiveArenaSession> {
+  await prisma.$transaction(async tx => {
+    await tx.platformSetting.upsert({
+      where: { key: LIVE_ARENA_SETTING_KEY },
+      update: { value: JSON.stringify(input.session), updatedBy: input.actorId },
+      create: {
+        key: LIVE_ARENA_SETTING_KEY,
+        value: JSON.stringify(input.session),
+        updatedBy: input.actorId,
+      },
+    })
+    await tx.adminAuditLog.create({
+      data: {
+        actorId: input.actorId,
+        action: input.action,
+        target: LIVE_ARENA_SETTING_KEY,
+        ipAddress: input.ipAddress ?? null,
+        metadata: {
+          sessionCode: input.session.sessionCode,
+          codes: input.session.codes,
+          active: input.session.active,
+        },
+      },
+    })
+  })
+  return input.session
+}
+
+async function closeSessionSlips(session: LiveArenaSession, actorId: string, now: Date) {
+  await Promise.all(
+    session.codes.map(async code => {
+      try {
+        const slip = await getAdminBetSlipByCode(code, now)
+        await closeAdminBetSlip({
+          id: slip.id,
+          actorId,
+          now,
+          reason: 'Live arena session ended.',
+        })
+      } catch {
+        return
+      }
+    }),
+  )
+}
+
+export async function startLiveArenaSession(
+  input: LiveArenaStartInput,
+): Promise<LiveArenaSession> {
+  const now = input.now ?? new Date()
+  const previous = await getLiveArenaSession()
+  const prefix = `arena-${now.getTime()}-${randomCode(4)}`
+  const picks = buildHighOddsPicks({
+    count: input.gamesCount,
+    kickoffIso: now.toISOString(),
+    leagueName: input.leagueName,
+    minOdds: input.minOdds,
+    prefix,
+  })
+  if (picks.length < input.gamesCount) {
+    throw new BetError(
+      'No high-odds teams are available for this league. Try another pool or lower the minimum odds.',
+      422,
+      'LIVE_ARENA_NO_PICKS',
+    )
+  }
+
+  if (previous.active) await closeSessionSlips(previous, input.actorId, now)
+
+  const codes: string[] = []
+  for (const pick of picks) {
+    const slip = await createAdminBetSlip({
+      createdBy: input.actorId,
+      title: `Live: ${pick.fixtureLabel}`,
+      stakeMinor: input.stakeMinor,
+      timeMode: 'SIMULATED',
+      selectionSource: 'RANDOM',
+      manualKickoffAt: now.toISOString(),
+      simulatedDurationMinutes: input.durationMinutes,
+      now,
+      selections: [
+        {
+          fixtureId: pick.fixtureId,
+          fixtureLabel: pick.fixtureLabel,
+          competition: pick.competition,
+          kickoffIso: pick.kickoffIso,
+          marketId: pick.marketId,
+          marketName: pick.marketName,
+          selectionId: pick.selectionId,
+          selectionLabel: pick.selectionLabel,
+          odds: pick.odds,
+          probability: pick.probability,
+          custom: true,
+        },
+      ],
+    })
+    await startAdminSlipSimulation({ id: slip.id, actorId: input.actorId, now, mode: 'FORCED' })
+    codes.push(slip.code)
+  }
+
+  const session: LiveArenaSession = {
+    active: true,
+    sessionCode: `LA-${randomCode(5)}`,
+    title: `Live arena ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(now)}`,
+    codes,
+    gamesCount: input.gamesCount,
+    leagueName: input.leagueName,
+    minOdds: input.minOdds,
+    durationMinutes: input.durationMinutes,
+    stakeMinor: input.stakeMinor,
+    startedAt: now.toISOString(),
+    endsAt: new Date(now.getTime() + input.durationMinutes * 60_000).toISOString(),
+    stoppedAt: null,
+  }
+  return persistSession({
+    session,
+    actorId: input.actorId,
+    action: 'admin.liveArena.start',
+    now,
+  })
+}
+
+export async function stopLiveArenaSession(input: LiveArenaStopInput): Promise<LiveArenaSession> {
+  const now = input.now ?? new Date()
+  const previous = await getLiveArenaSession()
+  if (previous.active) await closeSessionSlips(previous, input.actorId, now)
+  const session: LiveArenaSession = {
+    ...previous,
+    active: false,
+    codes: [],
+    startedAt: previous.startedAt || now.toISOString(),
+    stoppedAt: now.toISOString(),
+  }
+  return persistSession({
+    session,
+    actorId: input.actorId,
+    action: 'admin.liveArena.stop',
+    now,
+  })
+}
+
+function gameFromSlip(slip: AdminBetSlipView, now: Date): LiveArenaGame | null {
+  const selection = slip.selections[0]
+  if (!selection || slip.status === 'CLOSED') return null
+  const clock = slip.clock
+  const clockState = clock ? matchClock(clock, now.getTime()) : slip.matchClock
+  const live = Boolean(clockState?.live || slip.inPlay)
+  if (!live) return null
+  const adjusted = clock
+    ? applyInPlayOdds(slip.selections, clock, now.getTime()).selections[0] ?? selection
+    : selection
+  const score =
+    selection.liveScore ??
+    (clock && clockState ? simulatedScore(adjusted, clock, clockState.minute) : null)
+  const [home = 'Home', away = 'Away'] = selection.fixtureLabel.split(/\s+vs\.?\s+/i)
+
+  return {
+    code: slip.code,
+    title: slip.title ?? `Live game ${slip.code}`,
+    competition: selection.competition || slip.title || 'Live arena',
+    fixtureLabel: selection.fixtureLabel,
+    home,
+    away,
+    marketName: adjusted.marketName,
+    selectionLabel: adjusted.selectionLabel,
+    baseOdds: adjusted.baseOdds ?? adjusted.odds,
+    odds: adjusted.odds,
+    minute: clockState?.minute ?? selection.liveMinute ?? null,
+    clockLabel: clockState?.label ?? null,
+    score,
+    live,
+    finished: Boolean(clockState?.finished),
+    shareUrl: `/bet/share/${slip.code}`,
+  }
+}
+
+export async function getLiveArenaGames(now: Date = new Date()): Promise<{
+  session: LiveArenaSession
+  games: LiveArenaGame[]
+}> {
+  const session = await getLiveArenaSession()
+  if (!session.active || session.codes.length === 0) return { session, games: [] }
+  const slips = await Promise.all(
+    session.codes.map(code => getAdminBetSlipByCode(code, now).catch(() => null)),
+  )
+  return {
+    session,
+    games: slips
+      .map(slip => (slip ? gameFromSlip(slip, now) : null))
+      .filter((game): game is LiveArenaGame => Boolean(game)),
+  }
+}
+
+export async function assertLiveArenaBetCode(code: string, now = new Date()): Promise<void> {
+  const session = await getLiveArenaSession()
+  if (!session.active || !session.codes.includes(code)) {
+    throw new BetError('This live game is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
+  }
+  await getAdminBetSlipByCode(code, now)
+}

@@ -56,6 +56,7 @@ import {
   type SharedSlipMarker,
   type SharedSlipSelection,
 } from './shared-slip-receipt'
+import { SharedLinkDepositPromo } from './shared-link-promo'
 import { useViewer } from '@/components/ui/viewer-provider'
 
 type BetMode = 'LIVE' | 'SANDBOX'
@@ -1156,6 +1157,7 @@ export function ShareLoader({ code }: { code: string }) {
         </SharedSlipReceipt>
 
         {promoOpen && promo ? <AviatorPromoModal trial={promo} onClose={closePromo} /> : null}
+        <SharedLinkDepositPromo />
       </div>
     )
   }
@@ -1784,6 +1786,7 @@ export function ShareLoader({ code }: { code: string }) {
       </SharedSlipReceipt>
 
       {promoOpen && promo ? <AviatorPromoModal trial={promo} onClose={closePromo} /> : null}
+      <SharedLinkDepositPromo />
     </div>
   )
 }

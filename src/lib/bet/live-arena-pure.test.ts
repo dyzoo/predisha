@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import {
+  INACTIVE_LIVE_ARENA,
+  buildHighOddsPicks,
+  parseLiveArenaSession,
+  shuffleLiveGames,
+} from './live-arena-pure'
+import { liveArenaActionSchema, liveArenaBetSchema, liveArenaStartSchema } from './validation'
+
+function sessionJson(overrides: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    ...INACTIVE_LIVE_ARENA,
+    active: true,
+    sessionCode: 'LA-ABC12',
+    codes: ['ABC123', 'DEF456'],
+    startedAt: '2026-01-01T12:00:00.000Z',
+    ...overrides,
+  })
+}
+
+describe('live arena helpers', () => {
+  it('parses stored sessions and falls back on malformed values', () => {
+    expect(parseLiveArenaSession(sessionJson()).active).toBe(true)
+    expect(parseLiveArenaSession(sessionJson()).codes).toEqual(['ABC123', 'DEF456'])
+    expect(parseLiveArenaSession('not-json')).toEqual(INACTIVE_LIVE_ARENA)
+    expect(parseLiveArenaSession(null)).toEqual(INACTIVE_LIVE_ARENA)
+  })
+
+  it('builds only high-odds picks from the requested pool', () => {
+    const picks = buildHighOddsPicks({
+      count: 6,
+      kickoffIso: '2026-01-01T12:00:00.000Z',
+      leagueName: 'ANY',
+      minOdds: 1.8,
+      prefix: 'test-live-arena',
+    })
+
+    expect(picks).toHaveLength(6)
+    expect(picks.every(pick => pick.odds >= 1.8)).toBe(true)
+    expect(new Set(picks.map(pick => pick.fixtureId)).size).toBe(6)
+  })
+
+  it('shuffles deterministically without losing games', () => {
+    const games = ['A', 'B', 'C', 'D', 'E', 'F']
+    const first = shuffleLiveGames(games, 'LA-ABC12', 1)
+    expect(shuffleLiveGames(games, 'LA-ABC12', 1)).toEqual(first)
+    expect([...first].sort()).toEqual(games)
+    expect(games).toEqual(['A', 'B', 'C', 'D', 'E', 'F'])
+  })
+
+  it('validates admin and bet inputs', () => {
+    expect(liveArenaStartSchema.parse({}).gamesCount).toBe(6)
+    expect(liveArenaStartSchema.safeParse({ gamesCount: 1 }).success).toBe(false)
+    expect(liveArenaActionSchema.safeParse({ action: 'stop' }).success).toBe(true)
+    expect(liveArenaActionSchema.safeParse({ action: 'pause' }).success).toBe(false)
+    expect(liveArenaBetSchema.safeParse({ code: 'ABC123', stakeMinor: 30_000 }).success).toBe(true)
+    expect(liveArenaBetSchema.safeParse({ code: 'ABC123', stakeMinor: 0 }).success).toBe(false)
+  })
+})

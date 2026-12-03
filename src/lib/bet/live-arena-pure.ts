@@ -1,0 +1,103 @@
+import { oddsForProbability } from './odds'
+import { buildRandomSelections, type RandomSelectionDraft } from './random-teams'
+import { hashString, mulberry32 } from './random-pure'
+import { z } from 'zod'
+
+export const LIVE_ARENA_SETTING_KEY = 'bet.liveArena'
+
+export const liveArenaSessionSchema = z.object({
+  active: z.boolean(),
+  sessionCode: z.string().trim().min(1).max(40),
+  title: z.string().trim().max(120),
+  codes: z.array(z.string().regex(/^[A-Z0-9]{6}$/)).max(12),
+  gamesCount: z.number().int().min(2).max(12),
+  leagueName: z.string().trim().min(1).max(120),
+  minOdds: z.number().min(1.2).max(10),
+  durationMinutes: z.number().int().min(5).max(180),
+  stakeMinor: z.number().int().min(500),
+  startedAt: z.string().datetime(),
+  endsAt: z.string().datetime().nullable(),
+  stoppedAt: z.string().datetime().nullable(),
+})
+
+export type LiveArenaSession = z.infer<typeof liveArenaSessionSchema>
+
+export const INACTIVE_LIVE_ARENA: LiveArenaSession = {
+  active: false,
+  sessionCode: '',
+  title: 'Live arena',
+  codes: [],
+  gamesCount: 6,
+  leagueName: 'ANY',
+  minOdds: 1.8,
+  durationMinutes: 30,
+  stakeMinor: 1000,
+  startedAt: '',
+  endsAt: null,
+  stoppedAt: null,
+}
+
+export interface LiveArenaGame {
+  code: string
+  title: string
+  competition: string
+  fixtureLabel: string
+  home: string
+  away: string
+  marketName: string
+  selectionLabel: string
+  baseOdds: number
+  odds: number
+  minute: number | null
+  clockLabel: string | null
+  score: { home: number; away: number } | null
+  live: boolean
+  finished: boolean
+  shareUrl: string
+}
+
+export function parseLiveArenaSession(value: string | null | undefined): LiveArenaSession {
+  if (!value) return { ...INACTIVE_LIVE_ARENA }
+  try {
+    const parsed = liveArenaSessionSchema.safeParse(JSON.parse(value))
+    return parsed.success ? parsed.data : { ...INACTIVE_LIVE_ARENA }
+  } catch {
+    return { ...INACTIVE_LIVE_ARENA }
+  }
+}
+
+export function buildHighOddsPicks({
+  count,
+  kickoffIso,
+  leagueName,
+  minOdds,
+  prefix,
+}: {
+  count: number
+  kickoffIso: string
+  leagueName: string
+  minOdds: number
+  prefix: string
+}): RandomSelectionDraft[] {
+  const pool = buildRandomSelections({
+    count: Math.min(80, count * 8),
+    kickoffIso,
+    leagueName,
+    prefix,
+  })
+  return pool
+    .filter(pick => oddsForProbability(pick.probability) >= minOdds && pick.odds >= minOdds)
+    .slice(0, count)
+}
+
+export function shuffleLiveGames<T>(games: T[], seed: string, bucket: number): T[] {
+  const random = mulberry32(hashString(`${seed}:${bucket}`))
+  const shuffled = [...games]
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1))
+    const current = shuffled[index]!
+    shuffled[index] = shuffled[swap]!
+    shuffled[swap] = current
+  }
+  return shuffled
+}

@@ -261,6 +261,24 @@ export const adminSendSmsSchema = z.object({
   message: z.string().trim().min(1).max(480),
 })
 
+export const liveArenaStartSchema = z.object({
+  gamesCount: z.number().int().min(2).max(12).default(6),
+  leagueName: z.string().trim().min(1).max(120).default('ANY'),
+  minOdds: z.number().min(1.2).max(10).default(1.8),
+  durationMinutes: z.number().int().min(5).max(180).default(30),
+  stakeMinor: z.number().int().min(500).max(MAX_STAKE_MINOR).default(1000),
+})
+
+export const liveArenaActionSchema = z.object({
+  action: z.enum(['start', 'stop']),
+  settings: liveArenaStartSchema.partial().optional(),
+})
+
+export const liveArenaBetSchema = z.object({
+  code: shareCodeSchema,
+  stakeMinor: z.number().int().min(1).max(MAX_STAKE_MINOR),
+})
+
 export const aviatorSettingsSchema = z
   .object({
     enabled: z.boolean(),
