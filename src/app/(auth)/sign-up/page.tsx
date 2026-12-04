@@ -16,7 +16,7 @@ export default async function SignUpPage({
   const { next } = await searchParams
   const nextPath = safeNextPath(next)
   const viewer = await getViewer()
-  if (viewer.userId) redirect(nextPath ?? '/dashboard')
+  if (viewer.userId) redirect(nextPath ?? '/bet')
 
   return (
     <AuthShell mode="sign-up" authConfigured={isAuthConfigured()} nextPath={nextPath ?? undefined} />

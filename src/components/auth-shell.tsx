@@ -162,7 +162,7 @@ export function AuthShell({ mode, authConfigured, nextPath }: AuthShellProps) {
       }
       await refreshViewer()
       const isAdmin = payload.data?.role === 'ADMIN' || payload.data?.role === 'SUPER_ADMIN'
-      const destination = safeNext ?? (isAdmin ? '/admin' : '/dashboard')
+      const destination = safeNext ?? (isAdmin ? '/admin' : '/bet')
       router.replace(destination)
       router.refresh()
     } catch {

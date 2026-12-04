@@ -18,7 +18,7 @@ export default async function SignInPage({
   const nextPath = safeNextPath(next)
   const viewer = await getViewer()
   if (viewer.userId) {
-    redirect(nextPath ?? (canViewAdmin(viewer) ? '/admin' : '/dashboard'))
+    redirect(nextPath ?? (canViewAdmin(viewer) ? '/admin' : '/bet'))
   }
 
   return (
