@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest'
+import { settleMarket } from './odds'
 import {
   INACTIVE_LIVE_ARENA,
+  buildArenaMarkets,
   buildHighOddsPicks,
   isLiveArenaSessionOpen,
   parseLiveArenaSession,
   shuffleLiveGames,
 } from './live-arena-pure'
-import { liveArenaActionSchema, liveArenaBetSchema, liveArenaStartSchema } from './validation'
+import {
+  liveArenaActionSchema,
+  liveArenaBetSchema,
+  liveArenaPlaceSchema,
+  liveArenaStartSchema,
+} from './validation'
 
 function sessionJson(overrides: Record<string, unknown> = {}) {
   return JSON.stringify({
@@ -62,6 +69,32 @@ describe('live arena helpers', () => {
     expect(isLiveArenaSessionOpen({ ...session, endsAt: null }, during)).toBe(true)
   })
 
+  it('builds every supported market for a live game', () => {
+    const markets = buildArenaMarkets()
+    expect(markets.length).toBeGreaterThan(4)
+    expect(markets.some(market => market.marketId === '1x2')).toBe(true)
+    expect(markets.some(market => market.marketId === 'btts')).toBe(true)
+    expect(
+      markets.every(market =>
+        market.selections.every(selection => settleMarket(selection.selectionId, 2, 1) !== null),
+      ),
+    ).toBe(true)
+  })
+
+  it('reduces every live price by the in-play factor', () => {
+    const full = buildArenaMarkets(1)
+    const reduced = buildArenaMarkets(0.5)
+    const find = (markets: ReturnType<typeof buildArenaMarkets>, id: string) =>
+      markets.flatMap(market => market.selections).find(selection => selection.selectionId === id)
+
+    const fullHome = find(full, 'HOME')
+    const reducedHome = find(reduced, 'HOME')
+    expect(fullHome).toBeDefined()
+    expect(reducedHome).toBeDefined()
+    expect(reducedHome!.odds).toBeLessThan(fullHome!.odds)
+    expect(reducedHome!.baseOdds).toBe(fullHome!.baseOdds)
+  })
+
   it('validates admin and bet inputs', () => {
     expect(liveArenaStartSchema.parse({}).gamesCount).toBe(6)
     expect(liveArenaStartSchema.safeParse({ gamesCount: 1 }).success).toBe(false)
@@ -69,5 +102,20 @@ describe('live arena helpers', () => {
     expect(liveArenaActionSchema.safeParse({ action: 'pause' }).success).toBe(false)
     expect(liveArenaBetSchema.safeParse({ code: 'ABC123', stakeMinor: 30_000 }).success).toBe(true)
     expect(liveArenaBetSchema.safeParse({ code: 'ABC123', stakeMinor: 0 }).success).toBe(false)
+    expect(
+      liveArenaPlaceSchema.safeParse({
+        stakeMinor: 30_000,
+        selections: [{ code: 'ABC123', marketId: '1x2', selectionId: 'HOME' }],
+      }).success,
+    ).toBe(true)
+    expect(
+      liveArenaPlaceSchema.safeParse({
+        stakeMinor: 30_000,
+        selections: [
+          { code: 'ABC123', marketId: '1x2', selectionId: 'HOME' },
+          { code: 'ABC123', marketId: '1x2', selectionId: 'DRAW' },
+        ],
+      }).success,
+    ).toBe(false)
   })
 })

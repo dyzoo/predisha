@@ -1,7 +1,9 @@
 import { prisma } from '@/lib/prisma'
+import { placeBetFromSelections } from './bets'
 import { BetError } from './errors'
 import { applyInPlayOdds } from './in-play'
 import {
+  buildArenaMarkets,
   buildHighOddsPicks,
   INACTIVE_LIVE_ARENA,
   isLiveArenaSessionOpen,
@@ -19,7 +21,9 @@ import {
   startAdminSlipSimulation,
   type AdminBetSlipView,
 } from './slips'
+import { getMinStakeMinor } from './stake-settings'
 import { simulatedScore } from './simulation'
+import type { BetTicketView, TicketSelection } from './types'
 
 export type { LiveArenaGame, LiveArenaSession } from './live-arena-pure'
 export { LIVE_ARENA_SETTING_KEY } from './live-arena-pure'
@@ -206,9 +210,9 @@ function gameFromSlip(slip: AdminBetSlipView, now: Date): LiveArenaGame | null {
   const clockState = clock ? matchClock(clock, now.getTime()) : slip.matchClock
   const live = Boolean(clockState?.live || slip.inPlay)
   if (!live) return null
-  const adjusted = clock
-    ? applyInPlayOdds(slip.selections, clock, now.getTime()).selections[0] ?? selection
-    : selection
+  const pricing = clock ? applyInPlayOdds(slip.selections, clock, now.getTime()) : null
+  const adjusted = pricing?.selections[0] ?? selection
+  const factor = pricing?.factor ?? 1
   const score =
     selection.liveScore ??
     (clock && clockState ? simulatedScore(adjusted, clock, clockState.minute) : null)
@@ -218,10 +222,14 @@ function gameFromSlip(slip: AdminBetSlipView, now: Date): LiveArenaGame | null {
     code: slip.code,
     title: slip.title ?? `Live game ${slip.code}`,
     competition: selection.competition || slip.title || 'Live arena',
+    fixtureId: selection.fixtureId,
     fixtureLabel: selection.fixtureLabel,
+    kickoffIso: selection.kickoffIso,
     home,
     away,
+    marketId: adjusted.marketId,
     marketName: adjusted.marketName,
+    selectionId: adjusted.selectionId,
     selectionLabel: adjusted.selectionLabel,
     baseOdds: adjusted.baseOdds ?? adjusted.odds,
     odds: adjusted.odds,
@@ -231,6 +239,7 @@ function gameFromSlip(slip: AdminBetSlipView, now: Date): LiveArenaGame | null {
     live,
     finished: Boolean(clockState?.finished),
     shareUrl: `/bet/share/${slip.code}`,
+    markets: buildArenaMarkets(factor),
   }
 }
 
@@ -262,4 +271,128 @@ export async function assertLiveArenaBetCode(code: string, now = new Date()): Pr
     throw new BetError('This live game is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
   }
   await getAdminBetSlipByCode(code, now)
+}
+
+export async function assertLiveArenaStakeMinor(
+  stakeMinor: number,
+  now = new Date(),
+): Promise<number> {
+  const session = await getLiveArenaSession()
+  if (!isLiveArenaSessionOpen(session, now.getTime())) {
+    throw new BetError('This live arena is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
+  }
+  const floor = Math.max(await getMinStakeMinor(), session.stakeMinor)
+  if (stakeMinor < floor) {
+    throw new BetError(
+      `Minimum stake for this live arena is ${floor} TZS.`,
+      422,
+      'BAD_STAKE',
+      { minimum: floor },
+    )
+  }
+  return floor
+}
+
+export interface LiveArenaBetSelectionInput {
+  code: string
+  marketId: string
+  selectionId: string
+}
+
+export async function placeLiveArenaBet(input: {
+  userId: string
+  stakeMinor: number
+  selections: LiveArenaBetSelectionInput[]
+  now?: Date
+}): Promise<BetTicketView> {
+  const now = input.now ?? new Date()
+  const session = await getLiveArenaSession()
+  if (!isLiveArenaSessionOpen(session, now.getTime())) {
+    throw new BetError('This live arena is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
+  }
+
+  const floor = Math.max(await getMinStakeMinor(), session.stakeMinor)
+  if (input.stakeMinor < floor) {
+    throw new BetError(
+      `Minimum stake for this live arena is ${floor} TZS.`,
+      422,
+      'BAD_STAKE',
+      { minimum: floor },
+    )
+  }
+
+  const seen = new Set<string>()
+  const codes: string[] = []
+  for (const selection of input.selections) {
+    const code = selection.code.trim().toUpperCase()
+    const key = `${code}:${selection.marketId}`
+    if (seen.has(key)) {
+      throw new BetError('Choose only one selection per market.', 422, 'DUPLICATE_MARKET')
+    }
+    seen.add(key)
+    if (!session.codes.includes(code)) {
+      throw new BetError('This live game is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
+    }
+    if (!codes.includes(code)) codes.push(code)
+  }
+
+  const slipByCode = new Map(
+    await Promise.all(
+      codes.map(async code => {
+        const slip = await getAdminBetSlipByCode(code, now)
+        return [code, slip] as const
+      }),
+    ),
+  )
+
+  const ticketSelections: TicketSelection[] = []
+  for (const requested of input.selections) {
+    const code = requested.code.trim().toUpperCase()
+    const slip = slipByCode.get(code)
+    const base = slip?.selections[0]
+    if (!slip || !base || slip.status === 'CLOSED' || slip.frozen) {
+      throw new BetError('This live game is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
+    }
+    const clock = slip.clock
+    if (!clock) {
+      throw new BetError('This live game has not started yet.', 409, 'LIVE_ARENA_NOT_STARTED')
+    }
+    const clockState = matchClock(clock, now.getTime())
+    if (!clockState.live) {
+      throw new BetError('This live game is no longer open for betting.', 409, 'LIVE_ARENA_CLOSED')
+    }
+
+    const factor = applyInPlayOdds([base], clock, now.getTime()).factor
+    const market = buildArenaMarkets(factor).find(item => item.marketId === requested.marketId)
+    const option = market?.selections.find(item => item.selectionId === requested.selectionId)
+    if (!market || !option) {
+      throw new BetError('That live market selection is not available.', 422, 'UNKNOWN_SELECTION')
+    }
+
+    ticketSelections.push({
+      fixtureId: base.fixtureId,
+      fixtureLabel: base.fixtureLabel,
+      competition: base.competition,
+      kickoffIso: base.kickoffIso,
+      marketId: market.marketId,
+      marketName: market.marketName,
+      selectionId: option.selectionId,
+      selectionLabel: option.label,
+      odds: option.odds,
+      baseOdds: option.baseOdds,
+      inPlayFactor: factor,
+      probability: option.probability,
+      result: 'PENDING',
+      finalScore: null,
+      demoResult: false,
+      simulation: { ...clock, scoreSelectionId: base.selectionId },
+    })
+  }
+
+  return placeBetFromSelections(input.userId, {
+    stakeMinor: input.stakeMinor,
+    selections: ticketSelections,
+    reference: `live-arena:${session.sessionCode}:${now.getTime()}`,
+    note: `Live arena ${session.sessionCode}`,
+  })
 }

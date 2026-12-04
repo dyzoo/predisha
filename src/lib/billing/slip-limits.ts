@@ -10,7 +10,9 @@ export function resolveSlipLimit(params: {
   entitlement: Entitlement
   plan: SlipLimitPlan | null
 }): number | null {
-  if (params.entitlement === 'ADMIN') return null
+  // Premium and admin accounts build predictions without a per-period cap.
+  // Free accounts are bounded separately by the free-preview policy.
+  if (params.entitlement === 'PREMIUM' || params.entitlement === 'ADMIN') return null
   const limit =
     params.plan?.slipLimit ?? params.plan?.monthlyLimit ?? params.plan?.weeklyLimit ?? null
   return typeof limit === 'number' && Number.isFinite(limit) && limit > 0

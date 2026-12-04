@@ -1,7 +1,7 @@
 import { json } from '@/lib/api'
 import { getViewer } from '@/lib/auth/session'
 import { handleBetError } from '@/lib/bet/errors'
-import { assertLiveArenaBetCode } from '@/lib/bet/live-arena'
+import { assertLiveArenaBetCode, assertLiveArenaStakeMinor } from '@/lib/bet/live-arena'
 import { guardMutation } from '@/lib/bet/security'
 import { startSlipPayment } from '@/lib/bet/slip-payments'
 import { liveArenaBetSchema } from '@/lib/bet/validation'
@@ -22,6 +22,7 @@ export async function POST(request: Request) {
       )
     }
     await assertLiveArenaBetCode(parsed.data.code)
+    await assertLiveArenaStakeMinor(parsed.data.stakeMinor)
     const result = await startSlipPayment({
       code: parsed.data.code,
       phone: '',

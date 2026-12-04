@@ -279,6 +279,34 @@ export const liveArenaBetSchema = z.object({
   stakeMinor: z.number().int().min(1).max(MAX_STAKE_MINOR),
 })
 
+export const liveArenaPlaceSelectionSchema = z.object({
+  code: shareCodeSchema,
+  marketId: z.string().trim().min(1).max(80),
+  selectionId: z.string().trim().min(1).max(80),
+  odds: z.number().finite().min(1.01).max(1000).optional(),
+})
+
+export const liveArenaPlaceSchema = z
+  .object({
+    stakeMinor: stakeSchema,
+    selections: z.array(liveArenaPlaceSelectionSchema).min(1).max(MAX_SELECTIONS),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>()
+    for (const selection of value.selections) {
+      const key = `${selection.code.trim().toUpperCase()}:${selection.marketId}`
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Choose only one selection per market.',
+          path: ['selections'],
+        })
+        return
+      }
+      seen.add(key)
+    }
+  })
+
 export const aviatorSettingsSchema = z
   .object({
     enabled: z.boolean(),

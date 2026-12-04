@@ -16,7 +16,6 @@ import type { BetSlipItem, BetTicketView, TicketSelection } from '@/lib/bet/type
 import { MAX_STAKE_MINOR, slipStakeOptions } from '@/lib/bet/types'
 import { applyVat } from '@/lib/bet/vat'
 import { useBetSlip } from './bet-slip-provider'
-import { useBetMode } from './bet-mode-context'
 import {
   SharedSlipReceipt,
   type SharedSlipSelection,
@@ -28,6 +27,7 @@ export function BetSlipDock() {
     viewer,
     items,
     stakeMinor,
+    minStakeMinor,
     setStakeMinor,
     removeSelection,
     clear,
@@ -40,8 +40,11 @@ export function BetSlipDock() {
     openSlip,
     closeSlip,
   } = useBetSlip()
-  const { minStakeMinor } = useBetMode()
   const quickStakeOptions = useMemo(() => slipStakeOptions(minStakeMinor), [minStakeMinor])
+  const hasLiveArenaItems = useMemo(
+    () => items.some(item => item.source === 'live-arena'),
+    [items],
+  )
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<BetTicketView | null>(null)
   const [shareUrl, setShareUrl] = useState<string | null>(null)
@@ -204,7 +207,7 @@ export function BetSlipDock() {
                 netPayoutMinor={receiptTotals.netPayoutMinor}
                 won={success?.status === 'WON'}
                 copied={Boolean(shareUrl)}
-                onCopy={success ? undefined : onShare}
+                onCopy={success || hasLiveArenaItems ? undefined : onShare}
                 onRemove={success || locked ? undefined : removeSelection}
               >
                 {success ? (
@@ -319,7 +322,7 @@ export function BetSlipDock() {
                           {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                           {placing ? 'Placing…' : `Place bet · ${formatTzs(stakeMinor)}`}
                         </button>
-                        {locked ? null : (
+                        {locked || hasLiveArenaItems ? null : (
                           <button
                             type="button"
                             onClick={onShare}

@@ -93,8 +93,9 @@ export function simulatedFinalScore(
   selection: TicketSelection,
   clock: SimulationClock,
 ): SimulatedScore {
+  const targetSelectionId = clock.scoreSelectionId ?? selection.selectionId
   const random = mulberry32(
-    hashString(`${clock.seed}:${selection.fixtureId}:${selection.selectionId}:final`),
+    hashString(`${clock.seed}:${selection.fixtureId}:${targetSelectionId}:final`),
   )
   const preferred = { home: Math.floor(random() * 4), away: Math.floor(random() * 4) }
   const candidates = [...FINAL_SCORE_CANDIDATES].sort((left, right) => {
@@ -106,7 +107,7 @@ export function simulatedFinalScore(
   })
 
   for (const candidate of candidates) {
-    if (settleMarket(selection.selectionId, candidate.home, candidate.away) === true) {
+    if (settleMarket(targetSelectionId, candidate.home, candidate.away) === true) {
       return candidate
     }
   }

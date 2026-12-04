@@ -91,6 +91,26 @@ describe('simulated results', () => {
     expect(simulatedScore(item, clock, clock.durationMinutes)).toEqual(final)
   })
 
+  it('shares one simulated result across every market on a fixture', () => {
+    const target = {
+      ...selection(),
+      marketId: 'total-goals',
+      marketName: 'Total goals',
+      selectionId: 'OVER_2_5',
+      selectionLabel: 'Over 2.5 goals',
+    }
+    const otherMarket = {
+      ...selection(),
+      selectionId: 'HOME',
+      selectionLabel: 'Home win',
+    }
+    const sharedClock = { ...clock, scoreSelectionId: 'OVER_2_5' }
+    const sharedFinal = simulatedFinalScore(otherMarket, sharedClock)
+
+    expect(settleMarket('OVER_2_5', sharedFinal.home, sharedFinal.away)).toBe(true)
+    expect(sharedFinal).toEqual(simulatedFinalScore(target, clock))
+  })
+
   it('feeds simulated final scores into settlement results', () => {
     const item = {
       ...selection(),

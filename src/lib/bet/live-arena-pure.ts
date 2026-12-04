@@ -1,5 +1,9 @@
-import { oddsForProbability } from './odds'
-import { buildRandomSelections, type RandomSelectionDraft } from './random-teams'
+import { marketNameForId, oddsForProbability } from './odds'
+import {
+  buildRandomSelections,
+  RANDOM_MARKET_SPECS,
+  type RandomSelectionDraft,
+} from './random-teams'
 import { hashString, mulberry32 } from './random-pure'
 import { z } from 'zod'
 
@@ -37,14 +41,32 @@ export const INACTIVE_LIVE_ARENA: LiveArenaSession = {
   stoppedAt: null,
 }
 
+export interface LiveArenaMarketSelection {
+  selectionId: string
+  label: string
+  probability: number
+  baseOdds: number
+  odds: number
+}
+
+export interface LiveArenaMarket {
+  marketId: string
+  marketName: string
+  selections: LiveArenaMarketSelection[]
+}
+
 export interface LiveArenaGame {
   code: string
   title: string
   competition: string
+  fixtureId: string
   fixtureLabel: string
+  kickoffIso: string
   home: string
   away: string
+  marketId: string
   marketName: string
+  selectionId: string
   selectionLabel: string
   baseOdds: number
   odds: number
@@ -54,6 +76,33 @@ export interface LiveArenaGame {
   live: boolean
   finished: boolean
   shareUrl: string
+  markets: LiveArenaMarket[]
+}
+
+function roundArenaOdds(value: number): number {
+  return Math.max(1.01, Math.round(value * 100) / 100)
+}
+
+export function buildArenaMarkets(inPlayFactor = 1): LiveArenaMarket[] {
+  const factor = Number.isFinite(inPlayFactor) ? Math.max(0, inPlayFactor) : 1
+  const groups = new Map<string, LiveArenaMarket>()
+  for (const spec of RANDOM_MARKET_SPECS) {
+    const baseOdds = oddsForProbability(spec.probability)
+    const market = groups.get(spec.marketId) ?? {
+      marketId: spec.marketId,
+      marketName: marketNameForId(spec.marketId),
+      selections: [],
+    }
+    market.selections.push({
+      selectionId: spec.selectionId,
+      label: spec.selectionLabel,
+      probability: spec.probability,
+      baseOdds,
+      odds: roundArenaOdds(baseOdds * factor),
+    })
+    groups.set(spec.marketId, market)
+  }
+  return [...groups.values()]
 }
 
 export function parseLiveArenaSession(value: string | null | undefined): LiveArenaSession {

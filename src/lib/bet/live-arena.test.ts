@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   getSlip: vi.fn(),
   closeSlip: vi.fn(),
   randomCode: vi.fn(),
+  placeFromSelections: vi.fn(),
+  getMinStake: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -30,11 +32,20 @@ vi.mock('./slips', () => ({
   closeAdminBetSlip: state.closeSlip,
 }))
 
+vi.mock('./bets', () => ({
+  placeBetFromSelections: state.placeFromSelections,
+}))
+
+vi.mock('./stake-settings', () => ({
+  getMinStakeMinor: state.getMinStake,
+}))
+
 import { BetError } from './errors'
 import { INACTIVE_LIVE_ARENA } from './live-arena-pure'
 import {
   assertLiveArenaBetCode,
   getLiveArenaGames,
+  placeLiveArenaBet,
   startLiveArenaSession,
   stopLiveArenaSession,
 } from './live-arena'
@@ -109,6 +120,8 @@ describe('live arena server state', () => {
     state.startSim.mockResolvedValue(undefined)
     state.getSlip.mockResolvedValue(slipView())
     state.closeSlip.mockResolvedValue(undefined)
+    state.placeFromSelections.mockResolvedValue({ code: 'TKT001' })
+    state.getMinStake.mockResolvedValue(500)
   })
 
   it('starts every game and persists an active session', async () => {
@@ -167,5 +180,43 @@ describe('live arena server state', () => {
     await expect(assertLiveArenaBetCode('SLI001', after)).rejects.toMatchObject({
       code: 'LIVE_ARENA_CLOSED',
     } satisfies Partial<BetError>)
+  })
+
+  it('enforces the admin minimum stake for live bets', async () => {
+    state.value = storedSession()
+
+    await expect(
+      placeLiveArenaBet({
+        userId: 'user-1',
+        stakeMinor: 500,
+        selections: [{ code: 'SLI001', marketId: '1x2', selectionId: 'HOME' }],
+        now,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_STAKE' } satisfies Partial<BetError>)
+    expect(state.placeFromSelections).not.toHaveBeenCalled()
+  })
+
+  it('places live bets from any market and anchors the fixture score', async () => {
+    state.value = storedSession()
+
+    await placeLiveArenaBet({
+      userId: 'user-1',
+      stakeMinor: 30_000,
+      selections: [{ code: 'SLI001', marketId: '1x2', selectionId: 'HOME' }],
+      now,
+    })
+
+    expect(state.placeFromSelections).toHaveBeenCalledTimes(1)
+    const [, draft] = state.placeFromSelections.mock.calls[0] as [
+      string,
+      { stakeMinor: number; selections: Array<Record<string, unknown>> },
+    ]
+    expect(draft.stakeMinor).toBe(30_000)
+    expect(draft.selections[0]?.marketId).toBe('1x2')
+    expect(draft.selections[0]?.selectionId).toBe('HOME')
+    expect(draft.selections[0]?.odds).toBeGreaterThan(1)
+    expect(draft.selections[0]?.simulation).toMatchObject({
+      scoreSelectionId: 'GOALS_OVER_0_5',
+    })
   })
 })

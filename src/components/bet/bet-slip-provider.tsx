@@ -27,6 +27,7 @@ interface BetSlipContextValue {
   viewer: ClientViewer
   items: BetSlipItem[]
   stakeMinor: number
+  minStakeMinor: number
   setStakeMinor: (value: number) => void
   addSelection: (item: BetSlipItem) => void
   removeSelection: (key: string) => void
@@ -82,9 +83,14 @@ export function BetSlipProvider({
   minStakeMinor?: number
   children: ReactNode
 }) {
-  const effectiveMinStakeMinor = Math.max(MIN_STAKE_MINOR, minStakeMinor)
+  const baseMinStakeMinor = Math.max(MIN_STAKE_MINOR, minStakeMinor)
   const [items, setItems] = useState<BetSlipItem[]>([])
-  const [stakeMinor, setStakeMinorState] = useState(Math.max(DEFAULT_STAKE, effectiveMinStakeMinor))
+  const itemsMinStakeMinor = items.reduce(
+    (maximum, item) => Math.max(maximum, item.minStakeMinor ?? 0),
+    0,
+  )
+  const effectiveMinStakeMinor = Math.max(baseMinStakeMinor, itemsMinStakeMinor)
+  const [stakeMinor, setStakeMinorState] = useState(Math.max(DEFAULT_STAKE, baseMinStakeMinor))
   const [hydrated, setHydrated] = useState(false)
   const [wallet, setWallet] = useState<BetWalletView | null>(null)
   const [walletLoading, setWalletLoading] = useState(false)
@@ -97,15 +103,22 @@ export function BetSlipProvider({
       const raw = window.localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as { items?: unknown; stakeMinor?: unknown }
+        const loadedItems = normalizeItems(parsed.items)
+        const loadedMinStakeMinor = Math.max(
+          baseMinStakeMinor,
+          loadedItems.reduce((maximum, item) => Math.max(maximum, item.minStakeMinor ?? 0), 0),
+        )
         // Hydrating from localStorage is the intended client-only initialisation.
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setItems(normalizeItems(parsed.items))
+        setItems(loadedItems)
         if (
           typeof parsed.stakeMinor === 'number' &&
           Number.isInteger(parsed.stakeMinor) &&
-          parsed.stakeMinor >= effectiveMinStakeMinor
+          parsed.stakeMinor >= loadedMinStakeMinor
         ) {
           setStakeMinorState(parsed.stakeMinor)
+        } else {
+          setStakeMinorState(current => Math.max(current, loadedMinStakeMinor))
         }
       }
     } catch {
@@ -113,7 +126,15 @@ export function BetSlipProvider({
     } finally {
       setHydrated(true)
     }
-  }, [effectiveMinStakeMinor])
+  }, [baseMinStakeMinor])
+
+  useEffect(() => {
+    if (!hydrated) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStakeMinorState(current =>
+      current < effectiveMinStakeMinor ? effectiveMinStakeMinor : current,
+    )
+  }, [effectiveMinStakeMinor, hydrated])
 
   useEffect(() => {
     if (!hydrated) return
@@ -251,20 +272,44 @@ export function BetSlipProvider({
       }
     }
 
+    const liveItems = items.filter(item => item.source === 'live-arena')
+    if (liveItems.length > 0 && liveItems.length !== items.length) {
+      return {
+        ok: false,
+        code: 'MIXED_SLIP',
+        error:
+          'Live arena selections cannot be combined with sportsbook selections. Clear one set first.',
+      }
+    }
+    if (liveItems.some(item => !item.arenaCode)) {
+      return {
+        ok: false,
+        code: 'BAD_LIVE_SELECTION',
+        error: 'One of the live selections is missing its game. Remove it and add it again.',
+      }
+    }
+
     setPlacing(true)
     try {
-      const response = await fetch('/api/bet/bets', {
+      const endpoint = liveItems.length > 0 ? '/api/bet/live-arena/place' : '/api/bet/bets'
+      const selections =
+        liveItems.length > 0
+          ? items.map(item => ({
+              code: item.arenaCode,
+              marketId: item.marketId,
+              selectionId: item.selectionId,
+              odds: item.odds,
+            }))
+          : items.map(item => ({
+              fixtureId: item.fixtureId,
+              marketId: item.marketId,
+              selectionId: item.selectionId,
+              odds: item.odds,
+            }))
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          stakeMinor,
-          selections: items.map(item => ({
-            fixtureId: item.fixtureId,
-            marketId: item.marketId,
-            selectionId: item.selectionId,
-            odds: item.odds,
-          })),
-        }),
+        body: JSON.stringify({ stakeMinor, selections }),
       })
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string
@@ -294,6 +339,7 @@ export function BetSlipProvider({
       viewer,
       items,
       stakeMinor,
+      minStakeMinor: effectiveMinStakeMinor,
       setStakeMinor,
       addSelection,
       removeSelection,
@@ -318,6 +364,7 @@ export function BetSlipProvider({
       viewer,
       items,
       stakeMinor,
+      effectiveMinStakeMinor,
       setStakeMinor,
       addSelection,
       removeSelection,

@@ -150,6 +150,8 @@ export interface BetSelectionInput {
   odds: number
 }
 
+export type BetSlipItemSource = 'catalog' | 'live-arena'
+
 export interface BetSlipItem extends BetSelectionInput {
   key: string
   fixtureLabel: string
@@ -157,6 +159,9 @@ export interface BetSlipItem extends BetSelectionInput {
   marketName: string
   selectionLabel: string
   kickoffIso: string
+  source?: BetSlipItemSource
+  arenaCode?: string
+  minStakeMinor?: number
 }
 
 export type TicketResult = 'PENDING' | 'WON' | 'LOST' | 'VOID'
@@ -168,6 +173,7 @@ export interface TicketSimulationMeta {
   durationMinutes: number
   seed: string
   kickoffIso: string
+  scoreSelectionId?: string
 }
 
 export function isProviderFixtureId(fixtureId: string): boolean {
