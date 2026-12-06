@@ -11,6 +11,7 @@ import { useBetSlip } from './bet-slip-provider'
 import { useBetMode } from './bet-mode-context'
 import { buildWithdrawalMessage, WithdrawalNotification } from './withdrawal-notification'
 
+
 const WITHDRAWAL_QUICK_AMOUNTS = [1_000, 5_000, 10_000, 50_000]
 const DEPOSIT_AMOUNT_MULTIPLIERS = [1, 2, 5, 10]
 
@@ -43,6 +44,8 @@ export function WalletAmountForm({
   const isDeposit = mode === 'deposit'
   const isLive = platformMode === 'LIVE'
   const needsPhone = !isDeposit || isLive
+  const [depositStatus, setDepositStatus] = useState<'pending' | 'paid' | 'failed'>('pending')
+  const [depositChecked, setDepositChecked] = useState(false)
   const minAmountMinor = isDeposit ? depositMinMinor : 1
   const quickAmounts = isDeposit
     ? depositQuickAmounts(minAmountMinor)
@@ -88,6 +91,38 @@ export function WalletAmountForm({
           `Approve the mobile-money prompt to add ${formatTzs(amountMinor)} to your wallet.`,
         )
         await refreshWallet()
+        ;(async () => {
+          let attempts = 0
+          while (!depositChecked && attempts < 30) {
+            await new Promise((r) => setTimeout(r, 3_000))
+            const statusResponse = await fetch(
+              `/api/bet/wallet/deposit/status?orderId=${payload.order.orderId}`,
+              { cache: 'no-store' }
+            )
+            if (statusResponse.ok) {
+              const statusPayload = (await statusResponse.json()) as {
+                order: { paid: boolean; status: string } | null
+              }
+              if (!statusPayload?.order) continue
+              if (statusPayload.order.paid) {
+                setDepositStatus('paid')
+                setDepositChecked(true)
+                await refreshWallet()
+                return
+              }
+              if (statusPayload.order.status === 'FAILED') {
+                setDepositStatus('failed')
+                setDepositChecked(true)
+                return
+              }
+            }
+            attempts++
+          }
+          if (!depositChecked) {
+            setDepositStatus('pending')
+            setDepositChecked(true)
+          }
+        })()
         return
       }
 
