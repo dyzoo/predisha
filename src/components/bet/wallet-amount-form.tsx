@@ -83,22 +83,23 @@ export function WalletAmountForm({
           return
         }
         if (!payload.order?.orderId) {
-          setError('The mobile-money deposit could not be started.')
-          return
-        }
-        setOrderId(payload.order.orderId)
-        setSuccess(
-          `Approve the mobile-money prompt to add ${formatTzs(amountMinor)} to your wallet.`,
-        )
-        await refreshWallet()
-        ;(async () => {
-          let attempts = 0
-          while (!depositChecked && attempts < 30) {
-            await new Promise((r) => setTimeout(r, 3_000))
-            const statusResponse = await fetch(
-              `/api/bet/wallet/deposit/status?orderId=${payload.order.orderId}`,
-              { cache: 'no-store' }
-            )
+        setError('The mobile-money deposit could not be started.')
+        return
+      }
+      const orderId = payload.order.orderId
+      setOrderId(orderId)
+      setSuccess(
+        `Approve the mobile-money prompt to add ${formatTzs(amountMinor)} to your wallet.`,
+      )
+      await refreshWallet()
+      ;(async () => {
+        let attempts = 0
+        while (!depositChecked && attempts < 30) {
+          await new Promise((r) => setTimeout(r, 3_000))
+          const statusResponse = await fetch(
+            `/api/bet/wallet/deposit/status?orderId=${orderId}`,
+            { cache: 'no-store' }
+          )
             if (statusResponse.ok) {
               const statusPayload = (await statusResponse.json()) as {
                 order: { paid: boolean; status: string } | null
