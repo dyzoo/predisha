@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { useState } from 'react'
 import { connection } from 'next/server'
 import { ArrowRight, Gamepad2, Radio } from 'lucide-react'
 import { GameCard } from '@/components/bet/game-card'
@@ -11,6 +12,7 @@ import {
 } from '@/components/bet/sportsbook-browser'
 import { getBetCatalog } from '@/lib/bet/catalog'
 import { getBetMode } from '@/lib/bet/mode'
+import { getViewer } from '@/lib/auth/session'
 
 export const metadata: Metadata = {
   title: 'Sportsbook',
@@ -40,6 +42,17 @@ export default async function BetHomePage({ searchParams }: { searchParams: Sear
   const now = Date.parse(catalog.generatedAt)
   const live = catalog.events.filter(event => event.live)
   const upcoming = catalog.events.filter(event => event.effectiveStatus === 'SCHEDULED')
+  const viewer = await getViewer()
+
+  const [bookingCode, setBookingCode] = useState<string>('')
+  const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) =>
+    setBookingCode(e.target.value)
+  const handleCodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!bookingCode.trim()) return
+    // TODO: Implement booking code loading
+    setBookingCode('')
+  }
 
   return (
     <div className="space-y-8">

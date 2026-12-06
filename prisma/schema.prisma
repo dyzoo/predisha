@@ -803,3 +803,12 @@ model BetPaymentOrder {
   @@index([userId, createdAt])
   @@index([status])
 }
+
+// Downloaded APK records for tracking user downloads.
+model DownloadApk {
+  id        String    @id @default(cuid())
+  apkUrl    String?   @db.Text
+  status    String    @default("pending")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}

@@ -101,7 +101,7 @@ export const BET_MODE_COPY: Record<BetMode, BetModeCopy> = {
     withdrawTitle: 'Transfer funds',
     withdrawDescription:
       'Move funds out of your wallet to a mobile-money number.',
-    banner: 'Wallet mode is active: balances, bets and payouts update instantly.',
+    banner: '',
     footer: 'SpotibetBet keeps a ledger entry for every balance change.',
     gamesTitle: 'Games',
     gamesDescription: 'Fast rounds with server-side randomness and wallet stakes.',
