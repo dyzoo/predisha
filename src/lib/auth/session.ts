@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { cookies } from 'next/headers'
 import { prisma } from '@/lib/prisma'
 import {
   ANONYMOUS_VIEWER,
