@@ -92,6 +92,7 @@ describe('settlopay helpers', () => {
       method: 'mobile_money',
       method_data: { phone: '+255712345678' },
       merchant_reference: expect.any(String),
+      statement_descriptor: 'SPOTIONEBET',
     })
     expect(body).not.toHaveProperty('customer_name')
     expect(body).not.toHaveProperty('customer_email')

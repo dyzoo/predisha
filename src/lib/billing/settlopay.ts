@@ -8,6 +8,8 @@ const REQUEST_TIMEOUT_MS = 8_000
 const MIN_TZS_AMOUNT = 100
 const MAX_TZS_AMOUNT = 50_000_000
 const MAX_WEBHOOK_AGE_SECONDS = 300
+const DEFAULT_STATEMENT_DESCRIPTOR = 'SPOTIONEBET'
+const MAX_STATEMENT_DESCRIPTOR_LENGTH = 22
 
 const PAID_STATES = new Set(['SUCCEEDED', 'CHARGEBACK_WON', 'PARTIALLY_REFUNDED'])
 const FAILED_STATES = new Set([
@@ -25,6 +27,7 @@ export interface SettloOrderInput {
   currency: string
   description: string
   merchantReference?: string
+  statementDescriptor?: string
 }
 
 export interface SettloOrderResult {
@@ -94,6 +97,12 @@ export function amountTzsFor(input: { amountMinor: number; currency: string }): 
   const amount = Math.round(input.amountMinor)
   if (!Number.isFinite(amount)) return MIN_TZS_AMOUNT
   return Math.min(Math.max(amount, MIN_TZS_AMOUNT), MAX_TZS_AMOUNT)
+}
+
+function statementDescriptorFor(input: string | undefined): string {
+  const candidate =
+    input?.trim() || process.env.SETTLO_STATEMENT_DESCRIPTOR?.trim() || DEFAULT_STATEMENT_DESCRIPTOR
+  return candidate.slice(0, MAX_STATEMENT_DESCRIPTOR_LENGTH)
 }
 
 function providerError(context: string, error: unknown): string {
@@ -202,6 +211,7 @@ export async function createSettloOrder(input: SettloOrderInput): Promise<Settlo
         method_data: { phone: input.phone },
         merchant_reference: merchantReference,
         description: input.description,
+        statement_descriptor: statementDescriptorFor(input.statementDescriptor),
       },
     })
     return resultFromPayment(payment, null)
