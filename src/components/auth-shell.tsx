@@ -187,7 +187,7 @@ export function AuthShell({ mode, authConfigured, nextPath }: AuthShellProps) {
       </div>
 
       <div className="w-full max-w-md">
-        <Link href="/" className="mx-auto flex w-fit items-center" aria-label="Spotibet home">
+        <Link href="/bet" className="mx-auto flex w-fit items-center" aria-label="Spotibet home">
           <BrandLogo priority className="h-14 w-auto sm:h-16" />
         </Link>
 
@@ -481,7 +481,7 @@ export function AuthShell({ mode, authConfigured, nextPath }: AuthShellProps) {
         </div>
 
         <Link
-          href="/"
+          href="/bet"
           className="mx-auto mt-6 flex w-fit items-center gap-2 text-xs font-medium text-muted-text transition-colors hover:text-main-text"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
