@@ -821,6 +821,58 @@ export function ShareLoader({ code }: { code: string }) {
     }
   }
 
+  async function payFromWallet() {
+    if (paying || !slip) return
+    setPayError(null)
+    if (!slip.inPlay && (slip.frozen || slip.status === 'CLOSED')) {
+      setPayError(slip.frozenReason || 'Betting is closed for this slip.')
+      return
+    }
+    if (activePaymentStakeMinor < effectiveMinStakeMinor) {
+      setPayError(`The minimum stake is ${formatTzs(effectiveMinStakeMinor)}.`)
+      return
+    }
+    if (!signedIn) {
+      setPayError('Sign in to pay from your wallet.')
+      return
+    }
+    if (walletBalanceMinor < activePaymentStakeMinor) {
+      setPayError('Not enough wallet balance. Deposit funds or pay with mobile money.')
+      return
+    }
+    setPaying(true)
+    try {
+      const response = await fetch('/api/bet/share/payment', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          phone: phone.trim(),
+          stakeMinor: activePaymentStakeMinor,
+          source: 'wallet',
+        }),
+      })
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string
+        entry?: SlipEntry
+        slip?: AdminSlip
+      }
+      if (!response.ok) {
+        setPayError(payload.error ?? 'Could not place the bet from your wallet.')
+        return
+      }
+      if (payload.slip) setSlip(payload.slip)
+      if (payload.entry) setEntry(payload.entry)
+      await refreshWallet()
+      router.refresh()
+    } catch {
+      setPayError('Network error. Please try again.')
+    } finally {
+      setPaying(false)
+    }
+  }
+
   async function placeSharedBet() {
     if (placing) return
     setPlaceError(null)
@@ -1680,19 +1732,66 @@ export function ShareLoader({ code }: { code: string }) {
           <div className="receipt-rule mt-5 pt-5">
             <div>
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-                <Smartphone className="h-4 w-4 text-accent" />
+                <WalletCards className="h-4 w-4 text-accent" />
                 Confirm and pay
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-muted-text">
-                Enter the mobile-money number. You will get a prompt on your phone to approve the
-                payment, then the bet is placed automatically.
-              </p>
               <StakePicker
                 stakeMinor={activePaymentStakeMinor}
                 minStakeMinor={effectiveMinStakeMinor}
                 onChange={setPaymentStakeMinor}
               />
-              <label className="mt-4 block">
+
+              {signedIn ? (
+                <div className="mt-4 rounded-xl border border-accent/30 bg-accent/10 p-3">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-text">
+                    <span className="inline-flex items-center gap-1.5">
+                      <WalletCards className="h-3.5 w-3.5 text-accent" />
+                      Wallet balance
+                    </span>
+                    <span className="font-mono font-bold text-main-text">
+                      {walletLoading && !wallet ? '…' : formatTzs(walletBalanceMinor)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void payFromWallet()}
+                    disabled={
+                      !canPay ||
+                      paying ||
+                      activePaymentStakeMinor < effectiveMinStakeMinor ||
+                      walletBalanceMinor < activePaymentStakeMinor
+                    }
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {paying ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <WalletCards className="h-4 w-4" />
+                    )}
+                    {paying
+                      ? 'Placing bet…'
+                      : `Place bet from wallet · ${formatTzs(activePaymentStakeMinor)}`}
+                  </button>
+                  {walletBalanceMinor < activePaymentStakeMinor ? (
+                    <p className="mt-2 text-[10px] text-amber-200">
+                      Wallet balance is below the stake. Deposit funds or pay with mobile money
+                      below.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="my-4 flex items-center gap-3 text-[10px] uppercase tracking-wide text-muted-text">
+                <span className="h-px flex-1 bg-border" />
+                {signedIn ? 'Or pay with mobile money' : 'Pay with mobile money'}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+
+              <p className="text-xs leading-relaxed text-muted-text">
+                Enter the mobile-money number. You will get a prompt on your phone to approve the
+                payment, then the bet is placed automatically.
+              </p>
+              <label className="mt-3 block">
                 <span className="mb-1.5 block text-[11px] font-medium text-muted-text">
                   Mobile number
                 </span>

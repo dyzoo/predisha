@@ -18,6 +18,7 @@ export async function POST(request: Request) {
       code: parsed.data.code,
       phone: parsed.data.phone,
       userId: viewer.userId,
+      source: parsed.data.source,
       stakeMinor: parsed.data.stakeMinor,
       now: new Date(),
     })

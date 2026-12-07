@@ -233,12 +233,9 @@ export const adminWalletFundSchema = z.object({
 
 export const slipPaymentSchema = z.object({
   code: shareCodeSchema,
-  phone: z
-    .string()
-    .trim()
-    .min(7, 'Enter a valid mobile number.')
-    .max(20),
+  phone: z.string().trim().max(20).optional().default(''),
   stakeMinor: z.number().int().min(1).max(MAX_STAKE_MINOR).optional(),
+  source: z.enum(['wallet', 'phone']).optional(),
 })
 
 export const adminPlatformModeSchema = z.object({
