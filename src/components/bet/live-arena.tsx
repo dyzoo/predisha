@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CircleAlert, ExternalLink, Radio, RotateCcw, Wallet } from 'lucide-react'
+import { CircleAlert, ExternalLink } from 'lucide-react'
 import { useBetSlip } from '@/components/bet/bet-slip-provider'
-import { formatOdds, formatTzs } from '@/lib/bet/format'
+import { formatOdds } from '@/lib/bet/format'
 import {
   shuffleLiveGames,
   type LiveArenaGame,
@@ -44,19 +44,9 @@ function marketsFor(game: LiveArenaGame): LiveArenaMarket[] {
 }
 
 export function LiveArena() {
-  const {
-    viewer,
-    wallet,
-    walletLoading,
-    minStakeMinor,
-    toggleSelection,
-    hasSelection,
-    openSlip,
-    locked,
-  } = useBetSlip()
+  const { toggleSelection, hasSelection, openSlip, locked } = useBetSlip()
   const [session, setSession] = useState<LiveArenaSession | null>(null)
   const [games, setGames] = useState<LiveArenaGame[]>([])
-  const [generatedAt, setGeneratedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [bucket, setBucket] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -71,7 +61,6 @@ export function LiveArena() {
       }
       setSession(payload.session ?? null)
       setGames(payload.games ?? [])
-      setGeneratedAt(payload.generatedAt ?? null)
       setError(null)
     } catch {
       setError('Network error. Live games will retry shortly.')
@@ -98,7 +87,6 @@ export function LiveArena() {
   }, [load])
 
   const minimumStakeMinor = session?.stakeMinor ?? 0
-  const displayMinStakeMinor = Math.max(minStakeMinor, minimumStakeMinor)
   const shuffled = useMemo(() => {
     if (games.length < 2) return games
     return shuffleLiveGames(games, session?.sessionCode ?? 'live', bucket)
@@ -147,50 +135,8 @@ export function LiveArena() {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-500/10 to-surface/60">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-red-500/20 px-4 py-3">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 font-display text-lg font-bold text-main-text">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-            </span>
-            {session.title || 'Live arena'}
-          </h2>
-          <p className="mt-1 text-[11px] text-muted-text">
-            Random high-odds games started by the admin · {shuffled.length} in play · positions
-            reshuffle automatically
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-red-300">
-            <Radio className="mr-1 inline h-3 w-3 animate-pulse" />
-            Live now
-          </span>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[10px] font-semibold text-muted-text transition-colors hover:border-accent/40 hover:text-main-text"
-          >
-            <RotateCcw className="h-3 w-3" />
-            Refresh
-          </button>
-        </div>
-      </div>
-
       <div className="px-4 py-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-muted-text">
-          <span className="font-mono font-bold text-red-300">{session.sessionCode}</span>
-          <span>Pool: {session.leagueName}</span>
-          <span>Minimum odds: {formatOdds(session.minOdds)}</span>
-          <span>Minimum stake: {formatTzs(displayMinStakeMinor)}</span>
-          <span className="inline-flex items-center gap-1.5">
-            <Wallet className="h-3.5 w-3.5" />
-            Wallet: {walletLoading && !wallet ? '…' : formatTzs(wallet?.balanceMinor ?? 0)}
-          </span>
-          {generatedAt ? <span>Updated {new Date(generatedAt).toLocaleTimeString()}</span> : null}
-        </div>
-
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {shuffled.map(game => {
             const markets = marketsFor(game)
             return (
@@ -277,15 +223,6 @@ export function LiveArena() {
                     <ExternalLink className="h-3 w-3" />
                   </Link>
                 </div>
-
-                {!viewer.userId ? (
-                  <Link
-                    href={`/sign-in?next=${encodeURIComponent('/bet/live')}`}
-                    className="mt-2 inline-flex items-center justify-center rounded-xl border border-border px-3 py-2 text-[11px] font-bold text-main-text transition-colors hover:border-accent/40"
-                  >
-                    Sign in to bet
-                  </Link>
-                ) : null}
               </article>
             )
           })}
@@ -297,11 +234,6 @@ export function LiveArena() {
             {error}
           </p>
         ) : null}
-        <p className="mt-3 text-[10px] leading-relaxed text-muted-text">
-          Tap any price to add it to your bet slip. Live prices fall as the match clock advances, and
-          your stake must be at least the arena minimum. Tickets settle through the normal shared-slip
-          system.
-        </p>
       </div>
     </section>
   )
