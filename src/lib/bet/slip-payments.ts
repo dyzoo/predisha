@@ -10,7 +10,6 @@ import {
 } from '@/lib/billing/settlopay'
 import { BetError } from './errors'
 import { normalizeTzPhone } from './phone'
-import { creditWallet } from './wallet'
 import {
   assertBetStakeMinor,
   getAdminBetSlipByCode,
@@ -191,37 +190,6 @@ export async function startSlipPayment(input: {
   const normalized = normalizeTzPhone(input.phone)
   if (!normalized.ok) {
     throw new BetError(normalized.error ?? 'Enter a valid mobile number.', 422, 'BAD_PHONE')
-  }
-
-  if (slip.mode === 'SANDBOX') {
-    const entryUserId = await resolveEntryUserId(input.userId, normalized.phone)
-    const entry = await prisma.adminBetEntry.create({
-      data: {
-        slipId: record.id,
-        userId: entryUserId,
-        phone: normalized.phone,
-        stakeMinor,
-        selections: slip.selections as unknown as Prisma.InputJsonValue,
-        totalOdds: slip.totalOdds,
-        status: 'PAID',
-        provider: 'sandbox',
-        paidAt: now,
-      },
-    })
-    if (!input.userId) {
-      await prisma.$transaction(tx =>
-        creditWallet(tx, {
-          userId: entryUserId,
-          amountMinor: stakeMinor,
-          type: 'DEPOSIT',
-          reference: `slip:${record.code}:entry:${entry.id}:sandbox-float`,
-          note: 'Guest stake',
-          metadata: { mode: 'SANDBOX' },
-        }),
-      )
-    }
-    await placeAdminSlipBet({ entryId: entry.id, now })
-    return { entry: await loadEntryView(entry.id), slip, mode: slip.mode }
   }
 
   if (!settloApiKeyConfigured()) {

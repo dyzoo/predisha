@@ -198,18 +198,17 @@ beforeEach(() => {
 })
 
 describe('startSlipPayment', () => {
-  it('places a sandbox entry immediately and exposes the ticket code', async () => {
+  it('requires a confirmed mobile-money payment even on a sandbox slip', async () => {
     state.slipRecord = baseSlip('SANDBOX')
     state.slipView = slipView('SANDBOX')
 
     const result = await startSlipPayment({ code: 'ABC123', phone: '0712345678', userId: 'user-1' })
 
-    expect(result.entry.status).toBe('PAID')
-    expect(result.entry.ticketId).toBe('ticket-1')
-    expect(result.entry.ticketCode).toBe('TCK12345')
+    expect(result.entry.status).toBe('PENDING')
+    expect(result.entry.providerOrderId).toBe('pi_pay1')
     expect(result.mode).toBe('SANDBOX')
-    expect(state.place).toHaveBeenCalledTimes(1)
-    expect(state.createOrder).not.toHaveBeenCalled()
+    expect(state.createOrder).toHaveBeenCalledTimes(1)
+    expect(state.place).not.toHaveBeenCalled()
   })
 
   it('rejects a frozen slip without exposing the admin reason', async () => {

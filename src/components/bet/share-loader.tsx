@@ -750,7 +750,7 @@ export function ShareLoader({ code }: { code: string }) {
     }
   }
 
-  async function startPayment(source: 'wallet' | 'phone') {
+  async function startPayment() {
     if (paying || !slip) return
     setPayError(null)
     if (!slip.inPlay && (slip.frozen || slip.status === 'CLOSED')) {
@@ -762,7 +762,7 @@ export function ShareLoader({ code }: { code: string }) {
       return
     }
     const cleaned = phone.trim()
-    if (source === 'phone' && cleaned.length < 7) {
+    if (cleaned.length < 7) {
       setPayError('Enter the mobile-money number you want to pay with.')
       return
     }
@@ -774,8 +774,7 @@ export function ShareLoader({ code }: { code: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code,
-          phone: source === 'wallet' ? '' : cleaned,
-          source,
+          phone: cleaned,
           stakeMinor: activePaymentStakeMinor,
         }),
       })
@@ -790,7 +789,6 @@ export function ShareLoader({ code }: { code: string }) {
       }
       if (payload.slip) setSlip(payload.slip)
       if (payload.entry) setEntry(payload.entry)
-      if (source === 'wallet') await refreshWallet()
     } catch {
       setPayError('Network error. Please try again.')
     } finally {
@@ -1679,7 +1677,7 @@ export function ShareLoader({ code }: { code: string }) {
               ) : null}
               <button
                 type="button"
-                onClick={() => void startPayment('phone')}
+                onClick={() => void startPayment()}
                 disabled={!canPay || paying || frozen || activePaymentStakeMinor < effectiveMinStakeMinor}
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >

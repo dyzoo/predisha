@@ -16,9 +16,8 @@ export async function POST(request: Request) {
     }
     const result = await startSlipPayment({
       code: parsed.data.code,
-      phone: parsed.data.phone ?? '',
+      phone: parsed.data.phone,
       userId: viewer.userId,
-      source: parsed.data.source,
       stakeMinor: parsed.data.stakeMinor,
       now: new Date(),
     })

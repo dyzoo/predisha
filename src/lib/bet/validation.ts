@@ -231,22 +231,15 @@ export const adminWalletFundSchema = z.object({
   amountMinor: z.number().int().min(1).max(MAX_DEPOSIT_MINOR),
 })
 
-export const slipPaymentSchema = z
-  .object({
-    code: shareCodeSchema,
-    phone: z.string().trim().max(20).optional(),
-    source: z.enum(['wallet', 'phone']).optional(),
-    stakeMinor: z.number().int().min(1).max(MAX_STAKE_MINOR).optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (value.source !== 'wallet' && (!value.phone || value.phone.length < 7)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Enter a valid mobile number.',
-        path: ['phone'],
-      })
-    }
-  })
+export const slipPaymentSchema = z.object({
+  code: shareCodeSchema,
+  phone: z
+    .string()
+    .trim()
+    .min(7, 'Enter a valid mobile number.')
+    .max(20),
+  stakeMinor: z.number().int().min(1).max(MAX_STAKE_MINOR).optional(),
+})
 
 export const adminPlatformModeSchema = z.object({
   mode: z.enum(['LIVE', 'SANDBOX']),
