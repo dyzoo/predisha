@@ -8,7 +8,7 @@ import {
   type SettloWebhookEvent,
 } from '@/lib/billing/settlopay'
 import { getDepositMinMinor } from './deposit-settings'
-import { BetError } from './errors'
+import { BetError, isUniqueConstraintError } from './errors'
 import { normalizeTzPhone } from './phone'
 import { MAX_DEPOSIT_MINOR } from './types'
 import { creditWallet } from './wallet'
@@ -102,26 +102,34 @@ export async function startWalletDeposit(input: {
 }
 
 async function completeDeposit(orderId: string): Promise<void> {
-  const completed = await prisma.$transaction(async tx => {
-    const order = await tx.betPaymentOrder.findUnique({ where: { orderId } })
-    if (!order || order.status === 'PAID') return null
+  let completed: { userId: string; amountMinor: number; orderId: string } | null
+  try {
+    completed = await prisma.$transaction(async tx => {
+      const order = await tx.betPaymentOrder.findUnique({ where: { orderId } })
+      if (!order || order.status === 'PAID') return null
 
-    await creditWallet(tx, {
-      userId: order.userId,
-      amountMinor: order.amountMinor,
-      type: 'DEPOSIT',
-      reference: `settlopay:${order.orderId}`,
-      note: 'Settlo Pay deposit',
-      metadata: { provider: SETTLO_PROVIDER_NAME, orderId: order.orderId },
+      await creditWallet(tx, {
+        userId: order.userId,
+        amountMinor: order.amountMinor,
+        type: 'DEPOSIT',
+        reference: `settlopay:${order.orderId}`,
+        note: 'Settlo Pay deposit',
+        metadata: { provider: SETTLO_PROVIDER_NAME, orderId: order.orderId },
+      })
+
+      await tx.betPaymentOrder.update({
+        where: { id: order.id },
+        data: { status: 'PAID', completedAt: new Date() },
+      })
+
+      return { userId: order.userId, amountMinor: order.amountMinor, orderId: order.orderId }
     })
-
-    await tx.betPaymentOrder.update({
-      where: { id: order.id },
-      data: { status: 'PAID', completedAt: new Date() },
-    })
-
-    return { userId: order.userId, amountMinor: order.amountMinor, orderId: order.orderId }
-  })
+  } catch (error) {
+    // A concurrent completion (webhook and status poll racing) already credited
+    // this order; the unique ledger reference protected against a double credit.
+    if (isUniqueConstraintError(error)) return
+    throw error
+  }
   if (!completed) return
 
   await sendBetTransactionSms({
