@@ -198,24 +198,24 @@ export function WalletAmountForm({
       {isDeposit && depositDone ? (
         <div
           role="status"
-          className="mt-5 rounded-2xl border border-accent/30 bg-accent/10 p-5 text-center"
+          className="relative mt-5 overflow-hidden rounded-3xl border border-emerald-400/40 bg-gradient-to-br from-emerald-400/20 via-surface to-background p-6 text-center"
         >
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent/20 text-accent">
-            <Check className="h-6 w-6" />
-          </span>
-          <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
-            Deposit complete
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-emerald-400/25 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-accent/15 blur-3xl" />
+          <div className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-400 text-background shadow-xl ring-4 ring-emerald-400/30">
+            <Check className="h-10 w-10" strokeWidth={3} />
+          </div>
+          <p className="relative mt-4 text-[11px] font-bold uppercase tracking-[0.25em] text-emerald-300">
+            Deposit successful
           </p>
-          <p className="mt-1 font-display text-3xl font-black tabular-nums text-main-text">
+          <p className="relative mt-1 font-display text-4xl font-black tabular-nums text-main-text">
             {formatTzs(depositPaidMinor)}
           </p>
-          <p className="mt-2 text-xs leading-relaxed text-muted-text">
-            Your betting wallet has been credited.
-          </p>
+          <p className="relative mt-1 text-sm text-muted-text">added to your betting wallet</p>
           <button
             type="button"
             onClick={resetDeposit}
-            className="mt-4 w-full rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-bold text-accent transition-colors hover:bg-accent/20"
+            className="relative mt-5 w-full rounded-xl bg-emerald-400 px-3 py-2.5 text-xs font-bold text-background transition-opacity hover:opacity-90"
           >
             Make another deposit
           </button>
@@ -225,22 +225,76 @@ export function WalletAmountForm({
       {isDeposit && depositBusy ? (
         <div
           role="status"
-          className="mt-5 rounded-2xl border border-accent/30 bg-accent/10 p-5 text-center"
+          className="relative mt-5 overflow-hidden rounded-3xl border border-accent/40 bg-gradient-to-br from-accent/20 via-surface to-background p-6 text-center"
         >
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent/20 text-accent">
-            <Smartphone className="h-6 w-6" />
-          </span>
-          <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
-            Check your phone
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-main-text">
-            Approve the {formatTzs(amountMinor)} mobile-money prompt on {phone.trim()} to finish your
-            deposit.
-          </p>
-          <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-muted-text">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Waiting for confirmation
-          </p>
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-accent/25 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-accent/15 blur-3xl" />
+          {depositPhase === 'starting' ? (
+            <>
+              <div className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-accent/30 bg-accent/10">
+                <Loader2 className="h-9 w-9 animate-spin text-accent" />
+              </div>
+              <p className="relative mt-4 text-[11px] font-bold uppercase tracking-[0.25em] text-accent">
+                Sending request
+              </p>
+              <p className="relative mt-1 font-display text-3xl font-black tabular-nums text-main-text">
+                {formatTzs(amountMinor)}
+              </p>
+              <p className="relative mt-2 text-sm text-muted-text">
+                Contacting {phone.trim() || 'your phone'}…
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+                <span className="absolute inset-0 animate-ping rounded-full bg-accent/25" />
+                <span className="absolute inset-3 rounded-full border border-accent/30" />
+                <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-accent text-background shadow-xl">
+                  <Smartphone className="h-8 w-8" />
+                </span>
+              </div>
+              <p className="relative mt-4 text-[11px] font-bold uppercase tracking-[0.25em] text-accent">
+                USSD prompt sent
+              </p>
+              <p className="relative mt-1 font-display text-4xl font-black tabular-nums text-main-text">
+                {formatTzs(amountMinor)}
+              </p>
+              <p className="relative mx-auto mt-2 max-w-xs text-sm leading-relaxed text-main-text">
+                Check{' '}
+                <span className="font-semibold tabular-nums text-accent">{phone.trim()}</span> and
+                enter your mobile-money PIN to approve the deposit.
+              </p>
+              <ol className="relative mx-auto mt-5 flex max-w-xs items-center justify-between text-[10px] font-semibold uppercase tracking-wide">
+                <li className="flex items-center gap-1 text-accent">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-background">
+                    <Check className="h-3 w-3" />
+                  </span>
+                  Amount
+                </li>
+                <span className="mx-1 h-px flex-1 bg-accent/30" />
+                <li className="flex items-center gap-1 text-accent">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-background">
+                    <Smartphone className="h-3 w-3" />
+                  </span>
+                  Approve
+                </li>
+                <span className="mx-1 h-px flex-1 bg-border" />
+                <li className="flex items-center gap-1 text-muted-text">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border text-[9px]">
+                    3
+                  </span>
+                  Credited
+                </li>
+              </ol>
+              <div className="relative mt-5 flex items-center justify-center gap-2 rounded-full border border-accent/30 bg-background/50 px-3 py-1.5 text-[11px] font-semibold text-accent">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Waiting for confirmation<span className="animate-pulse">…</span>
+              </div>
+              <p className="relative mt-3 text-[11px] text-muted-text">
+                Keep this page open — your wallet updates automatically.
+              </p>
+            </>
+          )}
         </div>
       ) : null}
 

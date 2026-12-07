@@ -6,6 +6,7 @@ import { Filter, Receipt, Search } from 'lucide-react'
 import { AdminShell } from '@/components/admin/admin-shell'
 import { AdminAccessState } from '@/components/admin/admin-access-state'
 import { AdminNav } from '@/components/admin/admin-nav'
+import { AdminReveal } from '@/components/admin/admin-reveal'
 import {
   buildPaymentActivity,
   readJsonNumber,
@@ -16,6 +17,7 @@ import {
 } from '@/lib/admin/payment-activity'
 import { canViewAdmin } from '@/lib/auth/entitlements'
 import { getViewer, isAuthConfigured } from '@/lib/auth/session'
+import { maskTzPhone } from '@/lib/bet/phone'
 import { SETTLO_PROVIDER_NAME } from '@/lib/billing/settlopay'
 import { prisma } from '@/lib/prisma'
 
@@ -32,6 +34,15 @@ interface ClientUser {
 function clientLabel(user: ClientUser | null | undefined): string | null {
   if (!user) return null
   return [user.name, user.email].filter(Boolean).join(' · ') || null
+}
+
+function maskContact(value: string): string {
+  return value
+    .replace(
+      /([^@\s])([^@\s]*)@([^\s]+)/g,
+      (_match, first: string, _rest: string, domain: string) => `${first}•••@${domain}`,
+    )
+    .replace(/\+?\d[\d\s-]{6,}/g, match => maskTzPhone(match))
 }
 
 function statusTone(status: PaymentActivityStatus): string {
@@ -305,7 +316,7 @@ export default async function AdminPaymentsPage({
     <AdminShell
       eyebrow="Admin"
       title="Payments"
-      intro="Payment activity across wallet deposits, shared slips and subscriptions. Client phone numbers are shown in full for reconciliation."
+      intro="Every wallet deposit attempt appears the moment a mobile-money prompt is sent, including pending and failed tries. Client names and numbers stay hidden until you reveal them."
     >
       <AdminNav active="/admin/payments" />
 
@@ -420,13 +431,25 @@ export default async function AdminPaymentsPage({
                         {item.status}
                       </span>
                     </div>
-                    <p className="mt-1 break-all text-[11px] text-muted-text">
-                      Client: <span className="text-main-text">{item.client}</span>
-                      {' · '}Phone:{' '}
-                      <span className="font-semibold tabular-nums text-main-text">
-                        {item.phone}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 break-all text-[11px] text-muted-text">
+                      <span>
+                        Client:{' '}
+                        <AdminReveal
+                          value={item.client}
+                          masked={maskContact(item.client)}
+                          className="text-main-text"
+                        />
                       </span>
-                    </p>
+                      <span className="text-muted-text/50">·</span>
+                      <span>
+                        Phone:{' '}
+                        <AdminReveal
+                          value={item.phone}
+                          masked={maskTzPhone(item.phone)}
+                          className="font-semibold tabular-nums text-main-text"
+                        />
+                      </span>
+                    </div>
                     <p className="mt-0.5 break-all text-[11px] text-muted-text">
                       Ref: {item.reference} · {item.provider}
                     </p>

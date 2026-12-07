@@ -10,11 +10,9 @@ import { AdminCreateAdmin } from '@/components/admin/admin-create-admin'
 import { AdminMinStakeControl } from '@/components/admin/admin-min-stake-control'
 import { AdminNav } from '@/components/admin/admin-nav'
 import { AdminSendSmsForm } from '@/components/admin/admin-send-sms-form'
-import { AdminUserActions } from '@/components/admin/admin-user-actions'
+import { AdminUsersTable, type AdminUserRow } from '@/components/admin/admin-users-table'
 import { canViewAdmin, isSuperAdmin } from '@/lib/auth/entitlements'
 import { getViewer, isAuthConfigured } from '@/lib/auth/session'
-import { maskTzPhone } from '@/lib/bet/phone'
-import { formatTzs } from '@/lib/bet/format'
 import { getMinStakeMinor } from '@/lib/bet/stake-settings'
 import { prisma } from '@/lib/prisma'
 
@@ -24,17 +22,36 @@ export const metadata: Metadata = {
 
 const PREMIUM_STATUSES: SubscriptionStatus[] = ['ACTIVE', 'TRIALING']
 
-function statusClass(status: string | null | undefined): string {
-  if (status === 'ACTIVE' || status === 'TRIALING') {
-    return 'border-accent/30 bg-accent/10 text-accent'
+function toRow(user: {
+  id: string
+  name: string | null
+  email: string
+  phone: string | null
+  role: string
+  isSpecial: boolean
+  emailVerified: Date | null
+  createdAt: Date
+  betWallet: { balanceMinor: number } | null
+  subscription: {
+    status: SubscriptionStatus
+    planId: string | null
+    plan: { name: string } | null
+  } | null
+}): AdminUserRow {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role as AdminUserRow['role'],
+    isSpecial: user.isSpecial,
+    emailVerified: Boolean(user.emailVerified),
+    createdAtIso: user.createdAt.toISOString(),
+    walletBalanceMinor: user.betWallet?.balanceMinor ?? 0,
+    subscriptionStatus: user.subscription?.status ?? null,
+    planId: user.subscription?.planId ?? null,
+    planName: user.subscription?.plan?.name ?? null,
   }
-  if (status === 'PAST_DUE' || status === 'UNPAID') {
-    return 'border-amber-400/30 bg-amber-400/10 text-amber-200'
-  }
-  if (status === 'CANCELED') {
-    return 'border-red-400/30 bg-red-400/10 text-red-200'
-  }
-  return 'border-border bg-background/40 text-muted-text'
 }
 
 export default async function AdminUsersPage({
@@ -217,97 +234,11 @@ export default async function AdminUsersPage({
             No accounts match this filter.
           </p>
         ) : (
-          users.map(user => {
-            const subscriptionStatus = user.subscription?.status ?? null
-            const initials = (user.name ?? user.email)
-              .trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map(part => part[0]?.toUpperCase() ?? '')
-              .join('')
-            return (
-              <article
-                key={user.id}
-                className="rounded-xl border border-border bg-surface/60 p-3 transition-colors hover:border-accent/30"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-xs font-bold text-accent">
-                      {initials || '?'}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-sm font-semibold text-main-text">
-                          {user.name ?? 'Unnamed account'}
-                        </p>
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                            user.role === 'SUPER_ADMIN'
-                              ? 'border-violet-300/35 bg-violet-300/10 text-violet-200'
-                              : 'border-border bg-background/40 text-muted-text'
-                          }`}
-                        >
-                          {user.role}
-                        </span>
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusClass(subscriptionStatus)}`}
-                        >
-                          {subscriptionStatus ?? 'NO PLAN'}
-                        </span>
-                        {user.isSpecial ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-300/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
-                            <CircleCheck className="h-3 w-3" />
-                            Special
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-0.5 truncate text-[11px] text-muted-text">
-                        {user.email}
-                        {user.phone ? ` · ${maskTzPhone(user.phone)}` : null}
-                      </p>
-                    </div>
-                  </div>
-                  <dl className="flex flex-wrap items-center gap-2 text-[10px]">
-                    <div className="rounded-lg border border-border bg-background/40 px-2.5 py-1.5 text-center">
-                      <dt className="text-muted-text">Wallet</dt>
-                      <dd className="mt-0.5 font-semibold tabular-nums text-main-text">
-                        {formatTzs(user.betWallet?.balanceMinor ?? 0)}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-border bg-background/40 px-2.5 py-1.5 text-center">
-                      <dt className="text-muted-text">Plan</dt>
-                      <dd className="mt-0.5 font-semibold text-main-text">
-                        {user.subscription?.plan.name ?? 'None'}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-border bg-background/40 px-2.5 py-1.5 text-center">
-                      <dt className="text-muted-text">Verified</dt>
-                      <dd className="mt-0.5 font-semibold text-main-text">
-                        {user.emailVerified ? 'Yes' : 'No'}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-border bg-background/40 px-2.5 py-1.5 text-center">
-                      <dt className="text-muted-text">Joined</dt>
-                      <dd className="mt-0.5 font-semibold text-main-text">
-                        {user.createdAt.toISOString().slice(0, 10)}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <AdminUserActions
-                  userId={user.id}
-                  role={user.role}
-                  status={subscriptionStatus}
-                  planId={user.subscription?.planId ?? null}
-                  walletBalanceMinor={user.betWallet?.balanceMinor ?? 0}
-                  isSpecial={user.isSpecial}
-                  isSelf={user.id === viewer.userId}
-                  canManageRoles={superAdmin}
-                />
-              </article>
-            )
-          })
+          <AdminUsersTable
+            users={users.map(toRow)}
+            viewerId={viewer.userId}
+            canManageRoles={superAdmin}
+          />
         )}
       </section>
     </AdminShell>
