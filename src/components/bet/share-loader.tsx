@@ -384,7 +384,6 @@ export function ShareLoader({ code }: { code: string }) {
   const frozen = isAdminSlip ? !slip!.inPlay && (slip!.frozen || slip!.status === 'CLOSED') : false
   const canPay = !frozen && !paid && !pending
   const walletBalanceMinor = wallet?.balanceMinor ?? 0
-  const hasWalletFunds = walletBalanceMinor >= activePaymentStakeMinor
 
   const hasOngoingGames = Boolean(slip?.inPlay || live.length > 0)
   const liveMinute = live.find(match => match.minute != null)?.minute ?? null
@@ -1644,112 +1643,50 @@ export function ShareLoader({ code }: { code: string }) {
           </div>
         ) : (
           <div className="receipt-rule mt-5 pt-5">
-            {signedIn ? (
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-                  <WalletCards className="h-4 w-4 text-accent" />
-                  Pay from wallet
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-muted-text">
-                  Your bet is placed instantly and winnings return to your wallet.
-                </p>
-                <StakePicker
-                  stakeMinor={activePaymentStakeMinor}
-                  minStakeMinor={effectiveMinStakeMinor}
-                  onChange={setPaymentStakeMinor}
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+                <Smartphone className="h-4 w-4 text-accent" />
+                Confirm and pay
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted-text">
+                Enter the mobile-money number. You will get a prompt on your phone to approve the
+                payment, then the bet is placed automatically.
+              </p>
+              <StakePicker
+                stakeMinor={activePaymentStakeMinor}
+                minStakeMinor={effectiveMinStakeMinor}
+                onChange={setPaymentStakeMinor}
+              />
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-[11px] font-medium text-muted-text">
+                  Mobile number
+                </span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={event => setPhone(event.target.value)}
+                  placeholder="07XX XXX XXX"
+                  disabled={!canPay && !failed}
+                  className="w-full rounded-xl border border-border bg-background/50 px-3 py-2.5 text-sm text-main-text outline-none placeholder:text-muted-text/60 focus:border-accent/60 disabled:opacity-60"
                 />
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <div className="rounded-xl border border-border bg-background/40 px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-text">Balance</p>
-                    <p className="mt-0.5 font-mono text-sm font-bold text-main-text">
-                      {walletLoading && !wallet ? '…' : formatTzs(walletBalanceMinor)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-border bg-background/40 px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-text">Stake</p>
-                    <p className="mt-0.5 font-mono text-sm font-bold text-main-text">
-                      {formatTzs(activePaymentStakeMinor)}
-                    </p>
-                  </div>
+              </label>
+              {pending ? (
+                <div className="mt-4 flex items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2.5 text-xs text-accent">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Waiting for the mobile-money prompt on {entry?.phoneMasked ?? 'your phone'}...
                 </div>
-                {activePaymentStakeMinor < effectiveMinStakeMinor ? (
-                  <div className="mt-3 rounded-xl border border-amber-700/25 bg-amber-700/10 px-3 py-2 text-[11px] text-amber-200">
-                    The minimum stake is {formatTzs(effectiveMinStakeMinor)}. Choose a quick stake or enter
-                    a custom amount above the minimum.
-                  </div>
-                ) : null}
-                {!hasWalletFunds && !walletLoading ? (
-                  <div className="mt-3 rounded-xl border border-amber-700/25 bg-amber-700/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
-                    Add funds to your wallet to take this slip.{' '}
-                    <Link href="/bet/deposit" className="font-bold underline underline-offset-2">
-                      Add funds
-                    </Link>
-                  </div>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => void startPayment('wallet')}
-                  disabled={
-                    !canPay ||
-                    paying ||
-                    frozen ||
-                    !hasWalletFunds ||
-                    walletLoading ||
-                    !wallet ||
-                    activePaymentStakeMinor < effectiveMinStakeMinor
-                  }
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <WalletCards className="h-4 w-4" />}
-                  {paying ? 'Placing bet…' : `Place bet · ${formatTzs(activePaymentStakeMinor)}`}
-                </button>
-              </div>
-            ) : (
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-                  <Smartphone className="h-4 w-4 text-accent" />
-                  Confirm and pay
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-muted-text">
-                  Enter the mobile-money number. You will get a prompt to approve the payment, then
-                  the bet is placed automatically.
-                </p>
-                <StakePicker
-                  stakeMinor={activePaymentStakeMinor}
-                  minStakeMinor={effectiveMinStakeMinor}
-                  onChange={setPaymentStakeMinor}
-                />
-                <label className="mt-4 block">
-                  <span className="mb-1.5 block text-[11px] font-medium text-muted-text">
-                    Mobile number
-                  </span>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={phone}
-                    onChange={event => setPhone(event.target.value)}
-                    placeholder="07XX XXX XXX"
-                    disabled={!canPay && !failed}
-                    className="w-full rounded-xl border border-border bg-background/50 px-3 py-2.5 text-sm text-main-text outline-none placeholder:text-muted-text/60 focus:border-accent/60 disabled:opacity-60"
-                  />
-                </label>
-                {pending ? (
-                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2.5 text-xs text-accent">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Waiting for the mobile-money prompt on {entry?.phoneMasked ?? 'your phone'}...
-                  </div>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => void startPayment('phone')}
-                  disabled={!canPay || paying || frozen || activePaymentStakeMinor < effectiveMinStakeMinor}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Smartphone className="h-4 w-4" />}
-                  {paying ? 'Starting payment…' : `Pay ${formatTzs(activePaymentStakeMinor)}`}
-                </button>
-              </div>
-            )}
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void startPayment('phone')}
+                disabled={!canPay || paying || frozen || activePaymentStakeMinor < effectiveMinStakeMinor}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Smartphone className="h-4 w-4" />}
+                {paying ? 'Starting payment…' : `Pay ${formatTzs(activePaymentStakeMinor)}`}
+              </button>
+            </div>
 
             {failed ? (
               <p className="mt-4 flex items-center gap-1.5 rounded-xl border border-red-700/25 bg-red-700/10 px-3 py-2 text-xs text-red-300">
