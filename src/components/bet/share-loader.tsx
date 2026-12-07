@@ -233,6 +233,25 @@ function StakePicker({
   onChange: (value: number) => void
 }) {
   const options = useMemo(() => slipStakeOptions(minStakeMinor), [minStakeMinor])
+  const [draft, setDraft] = useState(() => String(stakeMinor || minStakeMinor))
+
+  function handleChange(raw: string) {
+    const digits = raw.replace(/\D/g, '')
+    setDraft(digits)
+    if (digits === '') return
+    const parsed = Number(digits)
+    if (Number.isFinite(parsed)) onChange(parsed)
+  }
+
+  function handleBlur() {
+    const parsed = draft === '' ? minStakeMinor : Number(draft)
+    const next = Number.isFinite(parsed)
+      ? Math.min(Math.max(parsed, minStakeMinor), MAX_STAKE_MINOR)
+      : minStakeMinor
+    setDraft(String(next))
+    onChange(next)
+  }
+
   return (
     <div className="mt-3">
       <label className="block">
@@ -240,12 +259,13 @@ function StakePicker({
           Stake (TZS)
         </span>
         <input
-          type="number"
-          min={minStakeMinor}
-          max={MAX_STAKE_MINOR}
-          step={100}
-          value={stakeMinor}
-          onChange={event => onChange(Number(event.target.value))}
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          value={draft}
+          onChange={event => handleChange(event.target.value)}
+          onBlur={handleBlur}
           className="w-full rounded-lg border border-border bg-background/50 px-2.5 py-2 text-xs font-semibold tabular-nums text-main-text outline-none focus:border-accent/60"
         />
       </label>
@@ -255,7 +275,10 @@ function StakePicker({
           <button
             key={amount}
             type="button"
-            onClick={() => onChange(amount)}
+            onClick={() => {
+              setDraft(String(amount))
+              onChange(amount)
+            }}
             className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
               stakeMinor === amount
                 ? 'border-accent bg-accent/15 text-accent'
@@ -364,7 +387,9 @@ export function ShareLoader({ code }: { code: string }) {
   const promoStarted = useRef(false)
   const activePaymentStakeMinor = paymentStakeMinor || slip?.stakeMinor || 0
   const isAdminSlip = Boolean(slip)
-  const effectiveMinStakeMinor = isAdminSlip ? 1 : minStakeMinor
+  const effectiveMinStakeMinor = isAdminSlip
+    ? Math.max(slip!.stakeMinor, minStakeMinor)
+    : minStakeMinor
 
   const signedIn = Boolean(slipViewer?.userId)
   const canUseSpecial = Boolean(
@@ -857,6 +882,18 @@ export function ShareLoader({ code }: { code: string }) {
 
   async function saveEdit(republish = false) {
     if (!editDraft || editBusy) return
+    if (!Number.isFinite(editDraft.stakeMinor) || editDraft.stakeMinor < 1) {
+      setEditMessage('Enter a stake of at least 1 TZS.')
+      return
+    }
+    const invalidOdds = editDraft.selections.some(selection => {
+      const odds = Number(selection.odds)
+      return !Number.isFinite(odds) || odds < 1.01 || odds > 1000
+    })
+    if (invalidOdds) {
+      setEditMessage('Each selection needs odds between 1.01 and 1000.')
+      return
+    }
     setEditBusy(true)
     setEditMessage(null)
     setRepublished(false)
@@ -1393,11 +1430,11 @@ export function ShareLoader({ code }: { code: string }) {
                       step={1}
                       value={editDraft.stakeMinor}
                       onChange={event =>
-                        setEditDraft(current =>
-                          current
-                            ? { ...current, stakeMinor: Number(event.target.value) }
-                            : current,
-                        )
+                        setEditDraft(current => {
+                          if (!current) return current
+                          const digits = event.target.value.replace(/\D/g, '')
+                          return { ...current, stakeMinor: digits === '' ? 0 : Number(digits) }
+                        })
                       }
                       className="w-full rounded-lg border border-border bg-background/50 px-2.5 py-2 text-[11px] font-semibold tabular-nums text-main-text outline-none focus:border-amber-300/60"
                     />
@@ -1663,7 +1700,9 @@ export function ShareLoader({ code }: { code: string }) {
                   type="tel"
                   inputMode="tel"
                   value={phone}
-                  onChange={event => setPhone(event.target.value)}
+                  onChange={event =>
+                    setPhone(event.target.value.replace(/[^\d+\s()-]/g, '').slice(0, 20))
+                  }
                   placeholder="07XX XXX XXX"
                   disabled={!canPay && !failed}
                   className="w-full rounded-xl border border-border bg-background/50 px-3 py-2.5 text-sm text-main-text outline-none placeholder:text-muted-text/60 focus:border-accent/60 disabled:opacity-60"

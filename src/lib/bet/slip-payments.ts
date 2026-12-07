@@ -9,6 +9,7 @@ import {
   type SettloWebhookEvent,
 } from '@/lib/billing/settlopay'
 import { BetError } from './errors'
+import { formatTzs } from './format'
 import { normalizeTzPhone } from './phone'
 import {
   assertBetStakeMinor,
@@ -138,6 +139,15 @@ export async function startSlipPayment(input: {
   const record = await prisma.adminBetSlip.findUniqueOrThrow({ where: { code: slip.code } })
   const stakeMinor = input.stakeMinor ?? record.stakeMinor
   await assertBetStakeMinor(stakeMinor)
+
+  if (input.source !== 'wallet' && stakeMinor < record.stakeMinor) {
+    throw new BetError(
+      `The minimum stake for this slip is ${formatTzs(record.stakeMinor)}.`,
+      422,
+      'STAKE_BELOW_SLIP_MINIMUM',
+      { minimumStakeMinor: record.stakeMinor },
+    )
+  }
 
   if (isSlipFrozen(record, now)) {
     throw new BetError('Betting is closed for this slip.', 409, 'SLIP_FROZEN', {

@@ -292,6 +292,37 @@ describe('startSlipPayment', () => {
     )
   })
 
+  it('rejects a mobile-money stake below the amount set by the admin', async () => {
+    state.slipRecord = { ...baseSlip(), stakeMinor: 50_000 }
+
+    await expect(
+      startSlipPayment({
+        code: 'ABC123',
+        phone: '0712345678',
+        userId: 'user-1',
+        stakeMinor: 20_000,
+      }),
+    ).rejects.toMatchObject({ code: 'STAKE_BELOW_SLIP_MINIMUM' })
+    expect(state.createOrder).not.toHaveBeenCalled()
+    expect(state.createEntry).not.toHaveBeenCalled()
+  })
+
+  it('accepts a mobile-money stake above the amount set by the admin', async () => {
+    state.slipRecord = { ...baseSlip(), stakeMinor: 50_000 }
+
+    const result = await startSlipPayment({
+      code: 'ABC123',
+      phone: '0712345678',
+      userId: 'user-1',
+      stakeMinor: 75_000,
+    })
+
+    expect(result.entry.status).toBe('PENDING')
+    expect(state.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ amountMinor: 75_000 }),
+    )
+  })
+
   it('sends a custom stake to the mobile-money provider', async () => {
     const result = await startSlipPayment({
       code: 'ABC123',
