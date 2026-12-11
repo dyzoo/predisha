@@ -8,6 +8,7 @@ import { formatTzs } from '@/lib/bet/format'
 import { MAX_DEPOSIT_MINOR, type BetWalletView } from '@/lib/bet/types'
 import { useBetSlip } from './bet-slip-provider'
 import { useBetMode } from './bet-mode-context'
+import { buildWithdrawalMessage, WithdrawalNotification } from './withdrawal-notification'
 
 const WITHDRAWAL_QUICK_AMOUNTS = [1_000, 5_000, 10_000, 50_000]
 const DEPOSIT_AMOUNT_MULTIPLIERS = [1, 2, 5, 10]
@@ -34,9 +35,11 @@ interface DepositStatusPayload {
 export function WalletAmountForm({
   mode,
   wallet,
+  showWithdrawalMessage = false,
 }: {
   mode: 'deposit' | 'withdraw'
   wallet: BetWalletView
+  showWithdrawalMessage?: boolean
 }) {
   const router = useRouter()
   const { refreshWallet } = useBetSlip()
@@ -50,6 +53,7 @@ export function WalletAmountForm({
   const [withdrawal, setWithdrawal] = useState<{ amountMinor: number; phoneMasked: string } | null>(
     null,
   )
+  const [withdrawalMessage, setWithdrawalMessage] = useState<string | null>(null)
   const [depositPhase, setDepositPhase] = useState<DepositPhase>('idle')
   const [depositPaidMinor, setDepositPaidMinor] = useState(0)
 
@@ -139,6 +143,9 @@ export function WalletAmountForm({
       amountMinor: payload.transfer?.amountMinor ?? amountMinor,
       phoneMasked: payload.transfer?.phoneMasked ?? phone,
     })
+    if (showWithdrawalMessage) {
+      setWithdrawalMessage(buildWithdrawalMessage(payload.transfer?.amountMinor ?? amountMinor))
+    }
     setPhone('')
     await refreshWallet()
     router.refresh()
@@ -148,6 +155,7 @@ export function WalletAmountForm({
     event.preventDefault()
     setError(null)
     setWithdrawal(null)
+    setWithdrawalMessage(null)
 
     if (phone.trim().length < 7) {
       setError(
@@ -422,6 +430,13 @@ export function WalletAmountForm({
           Wallet
         </Link>
       </div>
+
+      {showWithdrawalMessage ? (
+        <WithdrawalNotification
+          message={withdrawalMessage}
+          onDismiss={() => setWithdrawalMessage(null)}
+        />
+      ) : null}
     </form>
   )
 }

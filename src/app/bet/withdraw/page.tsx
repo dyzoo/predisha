@@ -3,6 +3,7 @@ import { connection } from 'next/server'
 import { AuthRequired } from '@/components/bet/auth-required'
 import { WalletAmountForm } from '@/components/bet/wallet-amount-form'
 import { SectionHeading } from '@/components/bet/section-heading'
+import { canUseSpecialBetTools } from '@/lib/auth/entitlements'
 import { getViewer } from '@/lib/auth/session'
 import { getWalletView } from '@/lib/bet/wallet'
 import { betModeCopy, getBetMode, type BetMode } from '@/lib/bet/mode'
@@ -29,6 +30,7 @@ export default async function BetWithdrawPage() {
   }
 
   const wallet = await getWalletView(viewer.userId)
+  const showWithdrawalMessage = canUseSpecialBetTools(viewer)
 
   return (
     <div className="space-y-6">
@@ -38,7 +40,11 @@ export default async function BetWithdrawPage() {
         description={copy.withdrawDescription}
       />
       <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-        <WalletAmountForm mode="withdraw" wallet={wallet} />
+        <WalletAmountForm
+          mode="withdraw"
+          wallet={wallet}
+          showWithdrawalMessage={showWithdrawalMessage}
+        />
         <div className="rounded-2xl border border-border bg-surface/80 p-5 text-sm leading-relaxed text-muted-text">
           <h2 className="font-display text-lg font-semibold text-main-text">Wallet controls</h2>
           <p className="mt-2">

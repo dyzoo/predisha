@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { connection } from 'next/server'
 import { WinnerReceipt } from '@/components/bet/winner-receipt'
-import { canClaimWinnerSlip } from '@/lib/auth/entitlements'
+import { canClaimWinnerSlip, canUseSpecialBetTools } from '@/lib/auth/entitlements'
 import { getViewer } from '@/lib/auth/session'
 import { BetError } from '@/lib/bet/errors'
 import {
@@ -36,7 +36,15 @@ export default async function WinnerSlipPage({ params }: { params: Params }) {
     viewer.userId === winner.userId &&
     canClaimWinnerSlip(viewer)
 
-  return <WinnerReceipt winner={toPublicWinnerView(winner)} canWithdraw={canWithdraw} />
+  const showWithdrawalMessage = Boolean(viewer.userId) && canUseSpecialBetTools(viewer)
+
+  return (
+    <WinnerReceipt
+      winner={toPublicWinnerView(winner)}
+      canWithdraw={canWithdraw}
+      showWithdrawalMessage={showWithdrawalMessage}
+    />
+  )
 }
 
 export const instant = false

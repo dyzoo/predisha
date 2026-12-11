@@ -27,9 +27,11 @@ import { buildWithdrawalMessage, WithdrawalNotification } from './withdrawal-not
 export function WinnerReceipt({
   winner,
   canWithdraw = false,
+  showWithdrawalMessage = false,
 }: {
   winner: PublicWinnerSlipView
   canWithdraw?: boolean
+  showWithdrawalMessage?: boolean
 }) {
   const receiptRef = useRef<HTMLDivElement>(null)
   const [downloading, setDownloading] = useState(false)
@@ -95,7 +97,7 @@ export function WinnerReceipt({
     setSuccessPhone(normalized.phone)
     setPhase('loading')
     window.setTimeout(() => {
-      setSms(buildWithdrawalMessage(value))
+      if (showWithdrawalMessage) setSms(buildWithdrawalMessage(value))
       setPhase('success')
     }, 2200)
   }
@@ -400,7 +402,9 @@ export function WinnerReceipt({
         </div>
       ) : null}
 
-      <WithdrawalNotification message={sms} onDismiss={() => setSms(null)} />
+      {showWithdrawalMessage ? (
+        <WithdrawalNotification message={sms} onDismiss={() => setSms(null)} />
+      ) : null}
     </div>
   )
 }

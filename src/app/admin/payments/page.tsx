@@ -239,16 +239,26 @@ export default async function AdminPaymentsPage({
   if (kind === 'all' || kind === 'deposit') {
     for (const transaction of transactions) {
       const metadata = readJsonRecord(transaction.metadata)
-      if (metadata.provider === SETTLO_PROVIDER_NAME) continue
+      const provider = readJsonString(metadata.provider)
+      const mode = readJsonString(metadata.mode)
+      const phone = transaction.user.phone ?? readJsonString(metadata.phone)
+      // Only real mobile-money deposits are payment activity. Sandbox/play-money
+      // credits, guest stakes and legacy manual top-ups share the DEPOSIT ledger
+      // type but were never sent to a payment provider, so they must not appear
+      // here as paid transactions.
+      if (!provider) continue
+      if (provider === SETTLO_PROVIDER_NAME) continue
       if (transaction.reference?.startsWith('settlopay:')) continue
+      if (mode === 'SANDBOX') continue
+      if (!phone) continue
       rows.push({
         id: transaction.id,
         kind: 'DEPOSIT',
         client: clientLabel(transaction.user),
-        phone: transaction.user.phone ?? readJsonString(metadata.phone),
+        phone,
         amountMinor: transaction.amountMinor,
         currency: 'TZS',
-        provider: readJsonString(metadata.provider) ?? 'manual',
+        provider,
         reference: transaction.reference ?? transaction.note ?? transaction.id,
         status: readJsonString(metadata.status) ?? 'PAID',
         createdAt: transaction.createdAt,
