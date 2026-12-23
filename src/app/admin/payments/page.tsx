@@ -10,6 +10,7 @@ import { AdminPaymentReview } from '@/components/admin/admin-payment-review'
 import { AdminReveal } from '@/components/admin/admin-reveal'
 import {
   buildPaymentActivity,
+  normalizePaymentStatus,
   readJsonNumber,
   readJsonRecord,
   readJsonString,
@@ -364,13 +365,15 @@ export default async function AdminPaymentsPage({
   if (!superAdmin) {
     activity = activity
       .filter(item => item.adminAllowed)
-      .map(item => ({
-        ...item,
-        status: item.adminStatus
-          ? (item.adminStatus.toUpperCase() as typeof item.status)
-          : item.status,
-        rawStatus: item.adminStatus ?? item.rawStatus,
-      }))
+      .map(item => {
+        const statusSource = item.adminStatus ?? item.rawStatus
+        const normalized = normalizePaymentStatus(statusSource)
+        return {
+          ...item,
+          status: normalized,
+          rawStatus: statusSource,
+        }
+      })
   }
   if (status !== 'all') {
     activity = activity.filter(item => String(item.status).toLowerCase() === status)
@@ -555,23 +558,25 @@ export default async function AdminPaymentsPage({
                       Ref: {item.reference} A� {item.provider}
                     </p>
                     {superAdmin ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold uppercase tracking-wide ${item.adminAllowed ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-border bg-background/40 text-muted-text'}`}>
-                          <ShieldCheck className="h-3 w-3" />
-                          {item.adminAllowed ? 'Allowed' : 'Not allowed'}
-                        </span>
-                        {item.adminStatus ? (
-                          <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
-                            Admin status: {item.adminStatus}
+                      <>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold uppercase tracking-wide ${item.adminAllowed ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-border bg-background/40 text-muted-text'}`}>
+                            <ShieldCheck className="h-3 w-3" />
+                            {item.adminAllowed ? 'Allowed' : 'Not allowed'}
                           </span>
+                          {item.adminStatus ? (
+                            <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
+                              Admin status: {item.adminStatus}
+                            </span>
+                          ) : null}
+                          <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
+                            Provider: {item.rawStatus}
+                          </span>
+                        </div>
+                        {item.adminNote ? (
+                          <p className="mt-1 text-[11px] text-muted-text">Note: {item.adminNote}</p>
                         ) : null}
-                        <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
-                          Provider: {item.rawStatus}
-                        </span>
-                      </div>
-                    ) : null}
-                    {item.adminNote ? (
-                      <p className="mt-1 text-[11px] text-muted-text">Note: {item.adminNote}</p>
+                      </>
                     ) : null}
                   </div>
                   <div className="text-right">
