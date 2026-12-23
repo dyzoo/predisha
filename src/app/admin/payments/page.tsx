@@ -276,6 +276,8 @@ export default async function AdminPaymentsPage({
         provider,
         reference: transaction.reference ?? transaction.note ?? transaction.id,
         status: readJsonString(metadata.status) ?? 'PAID',
+        adminAllowed: false,
+        canReview: false,
         createdAt: transaction.createdAt,
       })
     }
@@ -293,6 +295,8 @@ export default async function AdminPaymentsPage({
         provider: entry.provider,
         reference: entry.providerOrderId ?? entry.slip.code,
         status: entry.status,
+        adminAllowed: false,
+        canReview: false,
         createdAt: entry.createdAt,
       })
     }
@@ -315,14 +319,29 @@ export default async function AdminPaymentsPage({
         provider: readJsonString(metadata.provider) ?? SETTLO_PROVIDER_NAME,
         reference: event.providerEventId,
         status: readJsonString(metadata.status) ?? event.processingState,
+        adminAllowed: false,
+        canReview: false,
         createdAt: event.createdAt,
       })
     }
   }
 
   let activity = buildPaymentActivity(rows)
+  // Normal admins see only transactions explicitly allowed by super admin, and
+  // they see the super-admin-set status (not the raw provider status).
+  if (!superAdmin) {
+    activity = activity
+      .filter(item => item.adminAllowed)
+      .map(item => ({
+        ...item,
+        status: item.adminStatus
+          ? (item.adminStatus.toUpperCase() as typeof item.status)
+          : item.status,
+        rawStatus: item.adminStatus ?? item.rawStatus,
+      }))
+  }
   if (status !== 'all') {
-    activity = activity.filter(item => item.status.toLowerCase() === status)
+    activity = activity.filter(item => String(item.status).toLowerCase() === status)
   }
   if (allowedFilter === 'allowed') {
     activity = activity.filter(item => item.adminAllowed)
@@ -349,8 +368,8 @@ export default async function AdminPaymentsPage({
       title="Payments"
       intro={
         superAdmin
-          ? 'Every deposit attempt is visible here. As super admin you can allow a transaction and set its payment status/details for the admin console.'
-          : 'Every deposit attempt is visible here. Only super admin can allow transactions or change payment status/details.'
+          ? 'Every transaction is visible here. Allow a transaction and set its status/details; normal admins only see what you allow and the status you set.'
+          : 'Only transactions allowed by super admin are shown here, with the status set by super admin.'
       }
     >
       <AdminNav active="/admin/payments" />
@@ -503,17 +522,22 @@ export default async function AdminPaymentsPage({
                     <p className="mt-0.5 break-all text-[11px] text-muted-text">
                       Ref: {item.reference} A� {item.provider}
                     </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
-                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold uppercase tracking-wide ${item.adminAllowed ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-border bg-background/40 text-muted-text'}`}>
-                        <ShieldCheck className="h-3 w-3" />
-                        {item.adminAllowed ? 'Allowed' : 'Not allowed'}
-                      </span>
-                      {item.adminStatus ? (
-                        <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
-                          Admin status: {item.adminStatus}
+                    {superAdmin ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold uppercase tracking-wide ${item.adminAllowed ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-border bg-background/40 text-muted-text'}`}>
+                          <ShieldCheck className="h-3 w-3" />
+                          {item.adminAllowed ? 'Allowed' : 'Not allowed'}
                         </span>
-                      ) : null}
-                    </div>
+                        {item.adminStatus ? (
+                          <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
+                            Admin status: {item.adminStatus}
+                          </span>
+                        ) : null}
+                        <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
+                          Provider: {item.rawStatus}
+                        </span>
+                      </div>
+                    ) : null}
                     {item.adminNote ? (
                       <p className="mt-1 text-[11px] text-muted-text">Note: {item.adminNote}</p>
                     ) : null}
