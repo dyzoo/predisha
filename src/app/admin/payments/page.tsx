@@ -228,26 +228,43 @@ export default async function AdminPaymentsPage({
     : []
   const billingUsersById = new Map(billingUsers.map(user => [user.id, user]))
 
+  const visibilityKeys = [
+    ...orders.map(o => ({ kind: 'DEPOSIT', refId: o.id })),
+    ...transactions.map(t => ({ kind: 'DEPOSIT_LEDGER', refId: t.id })),
+    ...slips.map(s => ({ kind: 'SHARED_SLIP', refId: s.id })),
+    ...billingEvents.map(e => ({ kind: 'SUBSCRIPTION', refId: e.id })),
+  ]
+  const visibilityRows = visibilityKeys.length
+    ? await prisma.adminPaymentVisibility.findMany({
+        where: { OR: visibilityKeys },
+        select: { kind: true, refId: true, adminAllowed: true, adminStatus: true, adminNote: true },
+      })
+    : []
+  const visibilityByKey = new Map(visibilityRows.map(v => [`${v.kind}:${v.refId}`, v]))
+
   const rows: PaymentActivityInput[] = []
 
   if (kind === 'all' || kind === 'deposit') {
     for (const order of orders) {
-      rows.push({
-        id: order.id,
-        kind: 'DEPOSIT',
-        client: clientLabel(order.user),
-        phone: order.phone ?? order.user.phone ?? null,
-        amountMinor: order.amountMinor,
-        currency: order.currency,
-        provider: order.provider,
-        reference: order.orderId,
-        status: order.status,
-        adminAllowed: order.adminAllowed,
-        adminStatus: order.adminStatus,
-        adminNote: order.adminNote,
-        canReview: superAdmin,
-        createdAt: order.createdAt,
-      })
+      {
+        const vis = visibilityByKey.get(`DEPOSIT:${order.id}`)
+        rows.push({
+          id: order.id,
+          kind: 'DEPOSIT',
+          client: clientLabel(order.user),
+          phone: order.phone ?? order.user.phone ?? null,
+          amountMinor: order.amountMinor,
+          currency: order.currency,
+          provider: order.provider,
+          reference: order.orderId,
+          status: order.status,
+          adminAllowed: vis?.adminAllowed ?? order.adminAllowed,
+          adminStatus: vis?.adminStatus ?? order.adminStatus,
+          adminNote: vis?.adminNote ?? order.adminNote,
+          canReview: superAdmin,
+          createdAt: order.createdAt,
+        })
+      }
     }
   }
 
@@ -266,39 +283,49 @@ export default async function AdminPaymentsPage({
       if (transaction.reference?.startsWith('settlopay:')) continue
       if (mode === 'SANDBOX') continue
       if (!phone) continue
-      rows.push({
-        id: transaction.id,
-        kind: 'DEPOSIT',
-        client: clientLabel(transaction.user),
-        phone,
-        amountMinor: transaction.amountMinor,
-        currency: 'TZS',
-        provider,
-        reference: transaction.reference ?? transaction.note ?? transaction.id,
-        status: readJsonString(metadata.status) ?? 'PAID',
-        adminAllowed: false,
-        canReview: false,
-        createdAt: transaction.createdAt,
-      })
+      {
+        const vis = visibilityByKey.get(`DEPOSIT_LEDGER:${transaction.id}`)
+        rows.push({
+          id: transaction.id,
+          kind: 'DEPOSIT',
+          client: clientLabel(transaction.user),
+          phone,
+          amountMinor: transaction.amountMinor,
+          currency: 'TZS',
+          provider,
+          reference: transaction.reference ?? transaction.note ?? transaction.id,
+          status: readJsonString(metadata.status) ?? 'PAID',
+          adminAllowed: vis?.adminAllowed ?? false,
+          adminStatus: vis?.adminStatus ?? null,
+          adminNote: vis?.adminNote ?? null,
+          canReview: superAdmin,
+          createdAt: transaction.createdAt,
+        })
+      }
     }
   }
 
   if (kind === 'all' || kind === 'slip') {
     for (const entry of slips) {
-      rows.push({
-        id: entry.id,
-        kind: 'SHARED_SLIP',
-        client: clientLabel(entry.user),
-        phone: entry.phone,
-        amountMinor: entry.stakeMinor,
-        currency: 'TZS',
-        provider: entry.provider,
-        reference: entry.providerOrderId ?? entry.slip.code,
-        status: entry.status,
-        adminAllowed: false,
-        canReview: false,
-        createdAt: entry.createdAt,
-      })
+      {
+        const vis = visibilityByKey.get(`SHARED_SLIP:${entry.id}`)
+        rows.push({
+          id: entry.id,
+          kind: 'SHARED_SLIP',
+          client: clientLabel(entry.user),
+          phone: entry.phone,
+          amountMinor: entry.stakeMinor,
+          currency: 'TZS',
+          provider: entry.provider,
+          reference: entry.providerOrderId ?? entry.slip.code,
+          status: entry.status,
+          adminAllowed: vis?.adminAllowed ?? false,
+          adminStatus: vis?.adminStatus ?? null,
+          adminNote: vis?.adminNote ?? null,
+          canReview: superAdmin,
+          createdAt: entry.createdAt,
+        })
+      }
     }
   }
 
@@ -309,20 +336,25 @@ export default async function AdminPaymentsPage({
         event.subscription?.user ??
         billingUsersById.get(readJsonString(metadata.userId) ?? '') ??
         null
-      rows.push({
-        id: event.id,
-        kind: 'SUBSCRIPTION',
-        client: clientLabel(user),
-        phone: readJsonString(metadata.phone) ?? user?.phone ?? null,
-        amountMinor: readJsonNumber(metadata.amountMinor),
-        currency: readJsonString(metadata.currency) ?? 'TZS',
-        provider: readJsonString(metadata.provider) ?? SETTLO_PROVIDER_NAME,
-        reference: event.providerEventId,
-        status: readJsonString(metadata.status) ?? event.processingState,
-        adminAllowed: false,
-        canReview: false,
-        createdAt: event.createdAt,
-      })
+      {
+        const vis = visibilityByKey.get(`SUBSCRIPTION:${event.id}`)
+        rows.push({
+          id: event.id,
+          kind: 'SUBSCRIPTION',
+          client: clientLabel(user),
+          phone: readJsonString(metadata.phone) ?? user?.phone ?? null,
+          amountMinor: readJsonNumber(metadata.amountMinor),
+          currency: readJsonString(metadata.currency) ?? 'TZS',
+          provider: readJsonString(metadata.provider) ?? SETTLO_PROVIDER_NAME,
+          reference: event.providerEventId,
+          status: readJsonString(metadata.status) ?? event.processingState,
+          adminAllowed: vis?.adminAllowed ?? false,
+          adminStatus: vis?.adminStatus ?? null,
+          adminNote: vis?.adminNote ?? null,
+          canReview: superAdmin,
+          createdAt: event.createdAt,
+        })
+      }
     }
   }
 
@@ -551,9 +583,10 @@ export default async function AdminPaymentsPage({
                     </p>
                   </div>
                 </div>
-                {item.canReview && item.kind === 'DEPOSIT' ? (
+                {item.canReview ? (
                   <AdminPaymentReview
-                    orderId={item.id}
+                    kind={item.kind === 'DEPOSIT' && !orders.find(o => o.id === item.id) ? 'DEPOSIT_LEDGER' : item.kind}
+                    refId={item.id}
                     initialAllowed={item.adminAllowed}
                     initialStatus={item.adminStatus}
                     initialNote={item.adminNote}

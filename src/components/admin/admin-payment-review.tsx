@@ -7,14 +7,16 @@ import { CircleAlert, CircleCheck, Loader2, Save } from 'lucide-react'
 const STATUS_OPTIONS = ['PENDING', 'PAID', 'FAILED', 'CANCELLED', 'REVIEWED'] as const
 
 interface AdminPaymentReviewProps {
-  orderId: string
+  kind: string
+  refId: string
   initialAllowed: boolean
   initialStatus: string | null
   initialNote: string | null
 }
 
 export function AdminPaymentReview({
-  orderId,
+  kind,
+  refId,
   initialAllowed,
   initialStatus,
   initialNote,
@@ -34,11 +36,13 @@ export function AdminPaymentReview({
     setSaved(false)
     setError(null)
     try {
-      const response = await fetch(`/api/admin/payments/${encodeURIComponent(orderId)}`, {
+      const response = await fetch('/api/admin/payments/review', {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          kind,
+          refId,
           adminAllowed: allowed,
           adminStatus: status || null,
           adminNote: note || null,

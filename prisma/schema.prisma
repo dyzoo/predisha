@@ -812,6 +812,24 @@ model BetPaymentOrder {
   @@index([adminAllowed])
 }
 
+// Super-admin review/visibility decisions for admin payment console rows.
+model AdminPaymentVisibility {
+  id           String   @id @default(cuid())
+  kind         String
+  refId        String
+  adminAllowed Boolean  @default(false)
+  adminStatus  String?
+  adminNote    String?  @db.Text
+  reviewedAt   DateTime?
+  reviewedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([kind, refId])
+  @@index([adminAllowed])
+  @@index([kind])
+}
+
 // Downloaded APK records for tracking user downloads.
 model DownloadApk {
   id        String    @id @default(cuid())
