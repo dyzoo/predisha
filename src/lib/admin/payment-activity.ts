@@ -14,6 +14,10 @@ export interface PaymentActivityInput {
   provider: string | null
   reference: string | null
   status: string | null
+  adminAllowed?: boolean
+  adminStatus?: string | null
+  adminNote?: string | null
+  canReview?: boolean
   createdAt: Date | string
 }
 
@@ -24,10 +28,16 @@ export interface PaymentActivityView {
   client: string
   phone: string
   amount: string
+  amountMinor: number | null
   currency: string
   provider: string
   reference: string
   status: PaymentActivityStatus
+  rawStatus: string
+  adminAllowed: boolean
+  adminStatus: string | null
+  adminNote: string | null
+  canReview: boolean
   createdAt: string
   createdAtLabel: string
 }
@@ -107,6 +117,7 @@ export function buildPaymentActivity(rows: PaymentActivityInput[]): PaymentActiv
     .map(row => {
       const createdAt =
         row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt
+      const rawStatus = row.status?.trim() || 'UNKNOWN'
       return {
         id: row.id,
         kind: row.kind,
@@ -114,10 +125,16 @@ export function buildPaymentActivity(rows: PaymentActivityInput[]): PaymentActiv
         client: row.client?.trim() || 'Unknown client',
         phone: row.phone?.trim() || 'Not provided',
         amount: formatPlanAmount(row.amountMinor, row.currency),
+        amountMinor: row.amountMinor,
         currency: row.currency,
         provider: row.provider?.trim() || 'unknown',
         reference: row.reference?.trim() || row.id,
         status: normalizePaymentStatus(row.status),
+        rawStatus,
+        adminAllowed: row.adminAllowed ?? false,
+        adminStatus: row.adminStatus?.trim() || null,
+        adminNote: row.adminNote?.trim() || null,
+        canReview: row.canReview ?? false,
         createdAt,
         createdAtLabel: formatDateTimeLabel(createdAt),
       }

@@ -24,14 +24,14 @@ function demoPassword() {
 }
 
 async function seedAdmin() {
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
-  const password = process.env.ADMIN_PASSWORD
+  const email = (process.env.SUPER_ADMIN_EMAIL ?? process.env.ADMIN_EMAIL)?.trim().toLowerCase()
+  const password = process.env.SUPER_ADMIN_PASSWORD ?? process.env.ADMIN_PASSWORD
   if (!email || !password) {
-    console.warn('[seed] ADMIN_EMAIL/ADMIN_PASSWORD not set; skipped admin account.')
+    console.warn('[seed] SUPER_ADMIN_EMAIL/SUPER_ADMIN_PASSWORD (or ADMIN_EMAIL/ADMIN_PASSWORD) not set; skipped super admin account.')
     return
   }
   if (password.length < 12) {
-    throw new Error('ADMIN_PASSWORD must be at least 12 characters.')
+    throw new Error('Super admin password must be at least 12 characters.')
   }
 
   const passwordHash = await bcrypt.hash(password, 12)
@@ -42,7 +42,7 @@ async function seedAdmin() {
       email,
       role: 'SUPER_ADMIN',
       passwordHash,
-      name: 'Administrator',
+      name: 'Super Admin',
       emailVerified: new Date(),
     },
   })
@@ -51,7 +51,7 @@ async function seedAdmin() {
     update: {},
     create: { userId: user.id },
   })
-  console.log(`[seed] admin ready: ${user.email}`)
+  console.log(`[seed] super admin ready: ${user.email}`)
 }
 
 async function seedPlans() {

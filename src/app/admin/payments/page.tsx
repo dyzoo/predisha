@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { connection } from 'next/server'
-import { Filter, Receipt, Search } from 'lucide-react'
+import { Filter, Receipt, Search, ShieldCheck } from 'lucide-react'
 import { AdminShell } from '@/components/admin/admin-shell'
 import { AdminAccessState } from '@/components/admin/admin-access-state'
 import { AdminNav } from '@/components/admin/admin-nav'
+import { AdminPaymentReview } from '@/components/admin/admin-payment-review'
 import { AdminReveal } from '@/components/admin/admin-reveal'
 import {
   buildPaymentActivity,
@@ -15,7 +16,7 @@ import {
   type PaymentActivityInput,
   type PaymentActivityStatus,
 } from '@/lib/admin/payment-activity'
-import { canViewAdmin } from '@/lib/auth/entitlements'
+import { canViewAdmin, isSuperAdmin } from '@/lib/auth/entitlements'
 import { getViewer, isAuthConfigured } from '@/lib/auth/session'
 import { maskTzPhone } from '@/lib/bet/phone'
 import { SETTLO_PROVIDER_NAME } from '@/lib/billing/settlopay'
@@ -61,7 +62,7 @@ function statusTone(status: PaymentActivityStatus): string {
 export default async function AdminPaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; kind?: string; status?: string }>
+  searchParams: Promise<{ q?: string; kind?: string; status?: string; allowed?: string }>
 }) {
   await connection()
 
@@ -96,6 +97,11 @@ export default async function AdminPaymentsPage({
     filters.status === 'paid' || filters.status === 'pending' || filters.status === 'failed'
       ? filters.status
       : 'all'
+  const allowedFilter =
+    filters.allowed === 'allowed' || filters.allowed === 'not_allowed'
+      ? filters.allowed
+      : 'all'
+  const superAdmin = isSuperAdmin(viewer)
 
   const [orders, transactions, slips, billingEvents] = await Promise.all([
     prisma.betPaymentOrder.findMany({
@@ -108,6 +114,8 @@ export default async function AdminPaymentsPage({
               { phone: { contains: query, mode: 'insensitive' } },
               { orderId: { contains: query, mode: 'insensitive' } },
               { provider: { contains: query, mode: 'insensitive' } },
+              { adminStatus: { contains: query, mode: 'insensitive' } },
+              { adminNote: { contains: query, mode: 'insensitive' } },
             ]
           : undefined,
       },
@@ -122,6 +130,9 @@ export default async function AdminPaymentsPage({
         phone: true,
         orderId: true,
         status: true,
+        adminAllowed: true,
+        adminStatus: true,
+        adminNote: true,
         createdAt: true,
         user: { select: { name: true, email: true, phone: true } },
       },
@@ -231,6 +242,10 @@ export default async function AdminPaymentsPage({
         provider: order.provider,
         reference: order.orderId,
         status: order.status,
+        adminAllowed: order.adminAllowed,
+        adminStatus: order.adminStatus,
+        adminNote: order.adminNote,
+        canReview: superAdmin,
         createdAt: order.createdAt,
       })
     }
@@ -309,10 +324,15 @@ export default async function AdminPaymentsPage({
   if (status !== 'all') {
     activity = activity.filter(item => item.status.toLowerCase() === status)
   }
+  if (allowedFilter === 'allowed') {
+    activity = activity.filter(item => item.adminAllowed)
+  } else if (allowedFilter === 'not_allowed') {
+    activity = activity.filter(item => !item.adminAllowed)
+  }
   if (query) {
     const needle = query.toLowerCase()
     activity = activity.filter(item =>
-      [item.phone, item.client, item.reference, item.provider, item.kindLabel].some(value =>
+      [item.phone, item.client, item.reference, item.provider, item.kindLabel, item.adminStatus ?? '', item.adminNote ?? ''].some(value =>
         value.toLowerCase().includes(needle),
       ),
     )
@@ -321,21 +341,27 @@ export default async function AdminPaymentsPage({
 
   const paidCount = activity.filter(item => item.status === 'PAID').length
   const pendingCount = activity.filter(item => item.status === 'PENDING').length
+  const allowedCount = activity.filter(item => item.adminAllowed).length
 
   return (
     <AdminShell
       eyebrow="Admin"
       title="Payments"
-      intro="Every wallet deposit attempt appears the moment a mobile-money prompt is sent, including pending and failed tries. Client names and numbers stay hidden until you reveal them."
+      intro={
+        superAdmin
+          ? 'Every deposit attempt is visible here. As super admin you can allow a transaction and set its payment status/details for the admin console.'
+          : 'Every deposit attempt is visible here. Only super admin can allow transactions or change payment status/details.'
+      }
     >
       <AdminNav active="/admin/payments" />
 
       <section className="mt-6 space-y-4">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: 'Activities', value: activity.length },
             { label: 'Paid', value: paidCount },
             { label: 'Pending', value: pendingCount },
+            { label: 'Allowed', value: allowedCount },
           ].map(stat => (
             <div
               key={stat.label}
@@ -395,6 +421,20 @@ export default async function AdminPaymentsPage({
               <option value="failed">Failed</option>
             </select>
           </label>
+          <label>
+            <span className="mb-1.5 block text-[11px] font-medium text-muted-text">
+              Super admin
+            </span>
+            <select
+              name="allowed"
+              defaultValue={allowedFilter}
+              className="rounded-xl border border-border bg-background/50 px-3 py-2 text-xs font-semibold text-main-text outline-none focus:border-accent/60"
+            >
+              <option value="all">All</option>
+              <option value="allowed">Allowed</option>
+              <option value="not_allowed">Not allowed</option>
+            </select>
+          </label>
           <button
             type="submit"
             className="inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-background transition-opacity hover:opacity-90"
@@ -450,7 +490,7 @@ export default async function AdminPaymentsPage({
                           className="text-main-text"
                         />
                       </span>
-                      <span className="text-muted-text/50">·</span>
+                      <span className="text-muted-text/50">A�</span>
                       <span>
                         Phone:{' '}
                         <AdminReveal
@@ -461,8 +501,22 @@ export default async function AdminPaymentsPage({
                       </span>
                     </div>
                     <p className="mt-0.5 break-all text-[11px] text-muted-text">
-                      Ref: {item.reference} · {item.provider}
+                      Ref: {item.reference} A� {item.provider}
                     </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold uppercase tracking-wide ${item.adminAllowed ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-border bg-background/40 text-muted-text'}`}>
+                        <ShieldCheck className="h-3 w-3" />
+                        {item.adminAllowed ? 'Allowed' : 'Not allowed'}
+                      </span>
+                      {item.adminStatus ? (
+                        <span className="rounded-full border border-border bg-background/40 px-2 py-0.5 font-semibold uppercase tracking-wide text-muted-text">
+                          Admin status: {item.adminStatus}
+                        </span>
+                      ) : null}
+                    </div>
+                    {item.adminNote ? (
+                      <p className="mt-1 text-[11px] text-muted-text">Note: {item.adminNote}</p>
+                    ) : null}
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold tabular-nums text-main-text">
@@ -473,6 +527,14 @@ export default async function AdminPaymentsPage({
                     </p>
                   </div>
                 </div>
+                {item.canReview && item.kind === 'DEPOSIT' ? (
+                  <AdminPaymentReview
+                    orderId={item.id}
+                    initialAllowed={item.adminAllowed}
+                    initialStatus={item.adminStatus}
+                    initialNote={item.adminNote}
+                  />
+                ) : null}
               </article>
             ))}
           </div>

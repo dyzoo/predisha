@@ -29,16 +29,17 @@ model User {
   predictionSlips PredictionSlip[]
   freePreview     UserFreePreview?
 
-  betWallet        BetWallet?
-  betTransactions  BetTransaction[]
-  betTickets       BetTicket[]
-  betPromoClaims   BetPromoClaim[]
-  betGameRounds    BetGameRound[]
-  betAviatorBets   BetAviatorBet[]
-  adminBetEntries  AdminBetEntry[]
-  betPaymentOrders BetPaymentOrder[]
-  aviatorTrials    AviatorTrial[]
-  betWinnerSlips   BetWinnerSlip[]
+  betWallet             BetWallet?
+  betTransactions       BetTransaction[]
+  betTickets            BetTicket[]
+  betPromoClaims        BetPromoClaim[]
+  betGameRounds         BetGameRound[]
+  betAviatorBets        BetAviatorBet[]
+  adminBetEntries       AdminBetEntry[]
+  betPaymentOrders      BetPaymentOrder[]
+  reviewedPaymentOrders BetPaymentOrder[] @relation("ReviewedPaymentOrders")
+  aviatorTrials         AviatorTrial[]
+  betWinnerSlips        BetWinnerSlip[]
 }
 
 enum Role {
@@ -785,23 +786,30 @@ model BetWinnerSlip {
 // Settlo Pay collection orders for wallet deposits. The webhook resolves the
 // order to a user, then credits the betting wallet idempotently.
 model BetPaymentOrder {
-  id          String    @id @default(cuid())
-  userId      String
-  kind        String    @default("DEPOSIT")
-  amountMinor Int
-  currency    String    @default("TZS")
-  provider    String
-  phone       String?
-  orderId     String    @unique
-  status      String    @default("PENDING")
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  completedAt DateTime?
+  id                 String    @id @default(cuid())
+  userId             String
+  kind               String    @default("DEPOSIT")
+  amountMinor        Int
+  currency           String    @default("TZS")
+  provider           String
+  phone              String?
+  orderId            String    @unique
+  status             String    @default("PENDING")
+  adminAllowed       Boolean   @default(false)
+  adminStatus        String?
+  adminNote          String?   @db.Text
+  adminReviewedAt    DateTime?
+  adminReviewedById  String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  completedAt        DateTime?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  adminReviewedBy User? @relation("ReviewedPaymentOrders", fields: [adminReviewedById], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([status])
+  @@index([adminAllowed])
 }
 
 // Downloaded APK records for tracking user downloads.
